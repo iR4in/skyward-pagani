@@ -1968,7 +1968,8 @@ impl<'a> Pages<'a> {
         self.shell_told()?;
         self.browser_told(now);
         self.take_in(drive_told, now)?;
-        self.carry_out(crate::mirror::act(&mut self.app, &self.fonts, &self.info, now), now)?;
+        let clicked = crate::mirror::act(&mut self.app, &self.fonts, &self.info, now);
+        self.carry_out(clicked, now)?;
         self.offer_storage(now)
     }
 
