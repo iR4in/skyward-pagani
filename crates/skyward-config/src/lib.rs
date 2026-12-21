@@ -899,8 +899,25 @@ mod tests {
         assert_eq!(haptics.resonance_unit, Resonance::Microseconds, "t_lra_us says the period of one swing, not a frequency");
         assert!(cfg.device.aliases.iter().any(|n| n == "OP60F5L1"), "OPPO's packages name the phone by the model code");
         assert_eq!(cfg.device.names().collect::<Vec<_>>(), ["pagani", "OP60F5L1", "PKX110", "ossi"]);
+        assert_eq!(crate::codename(include_str!("../../../devices/pagani.toml")).unwrap(), "pagani", "a release zip is still matched by the codename alone");
         assert!(cfg.update.is_none(), "ColorOS's own updates are switched off on this phone");
         assert!(cfg.stock.is_none(), "the stock recovery was read off the phone, not fetched");
+    }
+
+    #[test]
+    fn a_configuration_that_names_none_of_the_new_keys_gets_none_of_them() {
+        let cfg = DeviceConfig::parse(
+            "[device]\ncodename = \"x\"\n[firmware]\npartition = \"modem\"\n\
+[wlan]\nmodules = []\ninterface = \"wlan0\"\nsupplicant = \"/vendor/bin/hw/wpa_supplicant\"\nservice = \"a.b/default\"\nprobe = \"http://x\"\n\
+[haptics]\nresonance = \"/sys/x\"\nstrength = { lightest = 0.1, strongest = 0.5 }\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.recovery.supervisor, None, "a recovery whose init starts no program of its own names none");
+        assert!(cfg.firmware.expect("named above").remoteprocs.is_empty());
+        assert!(!cfg.wlan.expect("named above").warm_at_startup, "the pages wait for the driver unless the phone says otherwise");
+        assert_eq!(cfg.haptics.expect("named above").resonance_unit, Resonance::TenthsOfHertz, "the other drivers write tenths of a hertz");
+        assert!(cfg.device.aliases.is_empty());
+        assert_eq!(cfg.device.names().collect::<Vec<_>>(), ["x"]);
     }
 
     #[test]

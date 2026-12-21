@@ -762,7 +762,7 @@ pub fn warm(cfg: &Config, modules: Vec<PathBuf>) {
         }
     });
     if let Err(e) = warmed {
-        let _ = skyward_sys::kmsg(&format!("the WLAN is not warmed up: {e}"));
+        let _ = skyward_sys::kmsg(&format!("the WLAN is not warmed up: {e:#}"));
     }
 }
 
