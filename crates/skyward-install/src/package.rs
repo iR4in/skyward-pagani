@@ -45,9 +45,13 @@ pub struct Update {
 }
 
 impl Update {
-    /// The version the package installs, as its build names it.
+    /// The version the package installs, as its maker names it: OPPO and
+    /// OnePlus give the name people know it by, where the build's own
+    /// incremental name is a string of hashes. A package that gives no
+    /// name of its own still shows that incremental name.
     pub fn version(&self) -> Option<&str> {
-        self.metadata.get("post-build-incremental")
+        let m = &self.metadata;
+        m.get("version_name_show").or_else(|| m.get("version_name")).or_else(|| m.get("post-build-incremental"))
     }
 
     /// Whether the system it installs needs all user data erased before it

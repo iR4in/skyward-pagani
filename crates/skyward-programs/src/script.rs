@@ -132,7 +132,9 @@ pub fn read(text: &str) -> Result<Script> {
 /// The lines of a script that hold words, each with the number of the line
 /// it begins on and its words, split as init splits them: at blanks; with
 /// what is between double quotes kept as it is; with a `#` where a word
-/// would begin leaving the rest of the line out; and with a backslash
+/// would begin leaving the rest of the line out, as a `//` or a `/* ... */`
+/// do, which some makers' builds write where init reads only `#`; and with
+/// a backslash
 /// taking the character after it as it is, or, before `n`, `r` or `t`, as
 /// the character C writes so, or, before the end of the line, carrying the
 /// line on in the next past the blanks that one begins with.
@@ -155,6 +157,28 @@ fn lines(text: &str) -> Result<Vec<(usize, Vec<String>)>> {
             ' ' | '\t' | '\r' => words.extend(word.take()),
             '#' if word.is_none() => {
                 while chars.next_if(|&c| c != '\n').is_some() {}
+            }
+            // OPPO's build comments out a service with `//`, as C++ does,
+            // where init itself reads only `#` as a comment.
+            '/' if word.is_none() && chars.peek() == Some(&'/') => {
+                while chars.next_if(|&c| c != '\n').is_some() {}
+            }
+            // Its files also begin with a `/* ... */` block, as C does.
+            '/' if word.is_none() && chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut star = false;
+                loop {
+                    match chars.next().with_context(|| format!("line {number}: a block comment is not closed"))? {
+                        '\n' => {
+                            number += 1;
+                            star = false;
+                        }
+                        '/' if star => break,
+                        '*' => star = true,
+                        _ => star = false,
+                    }
+                }
+                began = number;
             }
             '"' => {
                 let quoted = word.get_or_insert_with(String::new);
@@ -376,6 +400,42 @@ mod tests {
         let script = read("service a /a \\\n    --one \\\r\n    --two\n    user system\n").unwrap();
         assert_eq!(script.programs[0].args, ["--one", "--two"]);
         assert_eq!(script.programs[0].user.as_deref(), Some("system"));
+    }
+
+    #[test]
+    fn a_double_slash_where_a_word_would_begin_leaves_the_rest_of_the_line_out() {
+        // OPPO's build comments a service out with `//`, as C++ does.
+        let script = read(
+            "//service a /a\n\
+             //    user nobody\n\
+             service b /b\n\
+             \x20   # user nobody\n\
+             \x20   user system\n",
+        )
+        .unwrap();
+        let names: Vec<&str> = script.programs.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["b"], "a service commented out with // is left out as one with # is");
+        assert_eq!(script.programs[0].user.as_deref(), Some("system"));
+        let path = read("service b /a//b\n").unwrap();
+        assert_eq!(path.programs[0].path, "/a//b", "inside a word it is a character like any other");
+    }
+
+    #[test]
+    fn a_block_comment_is_left_out_whole() {
+        // OPPO's files begin with a C-style block of copyright lines.
+        let script = read(
+            "/***\n\
+             ** Copyright (C), 2020-2030, OPLUS Mobile Comm Corp., Ltd.\n\
+             ** File: - occe_create\n\
+             **********/\n\
+             \n\
+             service a /a\n\
+             \x20   user system\n",
+        )
+        .unwrap();
+        assert_eq!(script.programs.len(), 1);
+        assert_eq!((script.programs[0].name.as_str(), script.programs[0].user.as_deref()), ("a", Some("system")));
+        assert!(read("service a /a\n/* never closed\n").is_err(), "a block left open");
     }
 
     #[test]
