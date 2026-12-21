@@ -26,6 +26,8 @@ mod keys;
 #[cfg(target_os = "android")]
 mod merge;
 #[cfg(target_os = "android")]
+mod mirror;
+#[cfg(target_os = "android")]
 mod modules;
 #[cfg(target_os = "android")]
 mod partwork;

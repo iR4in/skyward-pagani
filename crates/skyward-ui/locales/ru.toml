@@ -597,6 +597,7 @@ install_module = "Свайп, чтобы установить"
 
 [page]
 file_server = "Файловый сервер"
+mirror = "Зеркало"
 home = "Главная"
 wlan = "Wi-Fi"
 decrypt = "Расшифровка"

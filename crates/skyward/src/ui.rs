@@ -1537,6 +1537,11 @@ impl<'a> Pages<'a> {
         // WLAN has an address.
         crate::fileserver::start(skyward_crypto::data::SDCARD);
         app.set_file_server(crate::fileserver::port());
+        // The pages mirrored into a browser on the same network, from the
+        // start: the page says where to open one once the WLAN has an
+        // address.
+        crate::mirror::start();
+        app.set_mirror(crate::mirror::port(), crate::mirror::token());
         // The virtual SD card the multi-system toolbox keeps in a partition
         // of the phone's own: both its systems and this recovery read and
         // write it. A phone without that partition, or one whose card does
@@ -1918,6 +1923,9 @@ impl<'a> Pages<'a> {
             self.port_at = Instant::now();
         }
         let (lit, shown) = self.show(now)?;
+        // A browser looking at the pages is handed the frame the panel just
+        // took, or the one it took before while nothing was drawn.
+        crate::mirror::show(&self.screen, shown)?;
         self.wait(sleeper, uevents, now, lit, shown)?;
         let now = monotonic_ms();
         for slept in sleeper.slept() {
@@ -1960,6 +1968,7 @@ impl<'a> Pages<'a> {
         self.shell_told()?;
         self.browser_told(now);
         self.take_in(drive_told, now)?;
+        self.carry_out(crate::mirror::act(&mut self.app, &self.fonts, &self.info, now), now)?;
         self.offer_storage(now)
     }
 
@@ -2170,6 +2179,11 @@ impl<'a> Pages<'a> {
         if let Some(b) = &self.browser {
             fds.push(b.fd());
         }
+        // A browser working the pages from its own is waited on as the
+        // phone's own fingers and keys are.
+        if let Some(fd) = crate::mirror::fd() {
+            fds.push(fd);
+        }
         fds.push(self.readings.fd());
         wait(&fds, timeout)
     }
@@ -2209,6 +2223,10 @@ impl<'a> Pages<'a> {
             && !joining
             && !running
             && self.asked.is_none()
+            // A browser looking at the pages works them as a computer on the
+            // USB port works the phone, and is answered while the phone is
+            // awake.
+            && !crate::mirror::watching()
             && usb_link()? != UsbLink::Connected)
     }
 

@@ -587,6 +587,7 @@ install_module = "Trượt để cài"
 
 [page]
 file_server = "Máy chủ tệp"
+mirror = "Gương"
 home = "Trang chủ"
 wlan = "Wi-Fi"
 decrypt = "Giải mã"

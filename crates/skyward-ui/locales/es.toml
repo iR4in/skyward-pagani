@@ -592,6 +592,7 @@ install_module = "Desliza para instalar"
 
 [page]
 file_server = "Servidor de archivos"
+mirror = "Espejo"
 home = "Inicio"
 wlan = "Wi-Fi"
 decrypt = "Descifrar"

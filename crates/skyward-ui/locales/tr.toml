@@ -587,6 +587,7 @@ install_module = "Yüklemek için kaydırın"
 
 [page]
 file_server = "Dosya sunucusu"
+mirror = "Ayna"
 home = "Ana sayfa"
 wlan = "Wi-Fi"
 decrypt = "Şifreyi çöz"

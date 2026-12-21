@@ -582,6 +582,7 @@ install_module = "滑動以安裝"
 
 [page]
 file_server = "檔案伺服器"
+mirror = "鏡像"
 home = "主頁"
 wlan = "Wi-Fi"
 decrypt = "解密"

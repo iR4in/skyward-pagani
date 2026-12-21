@@ -587,6 +587,7 @@ install_module = "Zum Installieren schieben"
 
 [page]
 file_server = "Dateiserver"
+mirror = "Spiegeln"
 home = "Startseite"
 wlan = "WLAN"
 decrypt = "Entschlüsseln"
