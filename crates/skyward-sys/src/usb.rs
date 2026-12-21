@@ -4,7 +4,7 @@
 //! on, each whatever the other does, and nothing with both off.
 
 use crate::{prop, set_prop, wait_prop};
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -46,6 +46,7 @@ pub fn set_mtp(on: bool) {
 /// Ask init for `config` and wait until it is in place. Going to "none"
 /// also waits for adbd to be gone, so its function is free.
 pub fn set(config: &str, timeout: Duration) -> Result<()> {
+    ensure_controller()?;
     set_prop("sys.usb.config", config)?;
     wait_prop("sys.usb.state", config, timeout)?;
     if config == "none" {
@@ -74,6 +75,31 @@ pub fn switch(config: &str, timeout: Duration) -> Result<()> {
         return Ok(());
     }
     set(config, timeout)
+}
+
+/// Init writes the port's controller into `sys.usb.controller` from
+/// `ro.boot.usbcontroller`. Where the bootloader named none, the controller
+/// the kernel has goes there instead, so that the rules setting the port up
+/// have a controller to hand it to.
+#[cfg(target_os = "android")]
+fn ensure_controller() -> Result<()> {
+    if prop("sys.usb.controller").is_some_and(|name| !name.is_empty()) {
+        return Ok(());
+    }
+    let name = std::fs::read_dir("/sys/class/udc")
+        .map_err(|e| anyhow::anyhow!("read /sys/class/udc: {e}"))?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no controller in /sys/class/udc"))?;
+    set_prop("sys.usb.controller", &name)?;
+    let _ = crate::kmsg(&format!("the bootloader named no USB controller; using {name}"));
+    Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
+fn ensure_controller() -> Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]

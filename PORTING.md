@@ -123,3 +123,12 @@
   `system/bin/unzip`），尾部 `AVB0` footer 重新计算；镜像 104 857 600 字节 = 整分区，
   镜像 sha256 `99a62d54ac78b20ff315ba6bf423bbbc4db1ca6cae1969683cded7b446dcad15`
   （`a899e50` 与 `a05a569` 两次 CI 产出的镜像字节完全相同，只有文件名里的短 sha 不同）
+
+息屏白屏闪一下：`skyward-ui/src/surface.rs::rest()` 在没有低功耗（`LP`）属性的面板上
+直接 `turn_off()`（关 CRTC），13T 的面板在视频信号断掉那一下会白一闪。改为：没有 `LP` 时
+把状态记为 `Resting` 但**不动硬件**（回到 `power=On` 时也不发属性），等 `REST` 秒后由
+`turn_off()` 关 —— 也就是本该有的第二段时序。有 `LP` 的机型行为不变。
+
+USB/adb：`skyward-sys::usb::set()` 在写 `sys.usb.config` 前先确认 `sys.usb.controller`；
+为空（bootloader 没给 `ro.boot.usbcontroller`）时取 `/sys/class/udc/` 里那个控制器名写进去，
+并在 kmsg 记一行 `the bootloader named no USB controller; using …`。

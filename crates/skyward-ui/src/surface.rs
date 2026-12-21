@@ -770,14 +770,21 @@ pub mod kms {
         /// display processor stopped. The 13 Ultra's lights from there in
         /// 13 ms, where coming on from off takes 158, most of it the panel
         /// waiting 120 ms after leaving sleep as its own commands say.
-        /// Where the display driver has no low-power mode, the display
-        /// turns off. A touch controller that follows the panel, as
+        /// Where the display driver has no low-power mode the display keeps
+        /// showing its black frame, the backlight off, and turns off once
+        /// its rest is over. A touch controller that follows the panel, as
         /// Xiaomi's do, rests with it either way.
         pub fn rest(&mut self) -> Result<()> {
             if self.power != Power::On {
                 return Ok(());
             }
-            let Some((id, _, rest)) = self.lp else { return self.turn_off() };
+            let Some((id, _, rest)) = self.lp else {
+                // Turning it off from here, with the panel still powered,
+                // makes some panels flash white as their video cuts out;
+                // the 13T's does.
+                self.power = Power::Resting;
+                return Ok(());
+            };
             self.settle()?;
             let mut req = atomic::AtomicModeReq::new();
             req.add_property(self.conn, id, property::Value::UnsignedRange(rest));
