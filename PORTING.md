@@ -40,7 +40,8 @@
 | 原厂 recovery | `recovery.supervisor = "phoenix_recovery"`：打包时从原厂 `init.rc` 删掉这个 critical 服务（它半小时后自重启并丢 misc 里的启动请求），原厂二进制保留 |
 | 备份 / 清除 | `modemst1`、`modemst2`、`fsg`、`fsc`、`persist`；data 备份跳过安全世界目录 |
 
-四个行为键都是 `devices/*.toml` 里的字段，默认值对别的机型无影响：
+四个行为键都是 `devices/*.toml` 里的字段，默认值对别的机型无影响（本分支只留了 `devices/pagani.toml`，
+上游那 22 个机型配置与其相关单测已删）：
 
 - `[recovery] supervisor` —— 打包时要禁掉的原厂 critical service 名
 - `[firmware] remoteprocs` —— 启动时要重起的 remoteproc（`adsp`）
@@ -106,7 +107,7 @@
 
 ## 验证
 
-- `cargo test --locked --workspace`：**1261 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
+- `cargo test --locked --workspace`：**1247 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
   （CI 还会跑 aarch64 的 `cargo ndk clippy` 与整机二进制构建）
 - `skyward-preview --lang zh-CN`：**363 张**页面渲染，exit 0、无溢出告警
 - 解包 CI 产物核对：`init.rc` 里 `phoenix_recovery` 只剩注释、原厂二进制还在、`skyward/device.toml`
