@@ -680,6 +680,13 @@ forget_lock = "Usuń zapisane hasło"
 forget_lock_note = "Przy następnym starcie hasło zostanie zapytane ponownie."
 lock_deleted = "Zapisane hasło zostało usunięte"
 no_lock = "Brak zapisanego hasła"
+backup = "Kopia ustawień"
+save_settings = "Zapisz ustawienia"
+restore_settings = "Przywróć ustawienia"
+saved = "Zapisano ustawienia w: {file}"
+save_failed = "Nie udało się zapisać ustawień: {why}"
+restored = "Przywrócono ustawienia"
+restore_failed = "Nie udało się przywrócić ustawień: {why}"
 
 [reboot]
 to = "Restart do"

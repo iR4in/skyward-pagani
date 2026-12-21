@@ -665,6 +665,13 @@ forget_lock = "刪除記住的密碼"
 forget_lock_note = "刪除後下次啟動需要重新輸入鎖屏密碼。"
 lock_deleted = "已刪除記住的密碼"
 no_lock = "沒有記住的密碼"
+backup = "設定備份"
+save_settings = "儲存設定"
+restore_settings = "還原設定"
+saved = "設定已儲存到 {file}"
+save_failed = "儲存設定失敗：{why}"
+restored = "設定已還原"
+restore_failed = "還原設定失敗：{why}"
 
 [reboot]
 to = "重新啟動到"

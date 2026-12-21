@@ -675,6 +675,13 @@ forget_lock = "Apagar a senha guardada"
 forget_lock_note = "O próximo início pede a senha de novo."
 lock_deleted = "A senha guardada foi apagada"
 no_lock = "Não há senha guardada"
+backup = "Backup das configurações"
+save_settings = "Salvar configurações"
+restore_settings = "Restaurar configurações"
+saved = "Configurações salvas em {file}"
+save_failed = "Falha ao salvar as configurações: {why}"
+restored = "Configurações restauradas"
+restore_failed = "Falha ao restaurar as configurações: {why}"
 
 [reboot]
 to = "Reiniciar em"

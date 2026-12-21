@@ -1181,6 +1181,24 @@ pub fn export_failed(l: Lang, why: &str) -> String {
     texts::logs::export_failed(l, why)
 }
 
+/// The settings were saved in `file`.
+pub fn settings_saved(l: Lang, file: &str) -> String {
+    texts::settings::saved(l, file)
+}
+
+/// The settings were not saved, as the system says why.
+pub fn settings_save_failed(l: Lang, why: &str) -> String {
+    texts::settings::save_failed(l, why)
+}
+
+/// The settings saved last were read back into the pages.
+pub const SETTINGS_RESTORED: Text = texts::settings::RESTORED;
+
+/// The saved settings were not read back, as the system says why.
+pub fn settings_restore_failed(l: Lang, why: &str) -> String {
+    texts::settings::restore_failed(l, why)
+}
+
 /// A screenshot went into the gallery's screenshots.
 pub const SCREENSHOT_SAVED: Text = texts::screenshot::SAVED;
 

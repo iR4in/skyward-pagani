@@ -665,6 +665,13 @@ forget_lock = "記憶したパスワードを削除"
 forget_lock_note = "次回の起動ではパスワードを再度入力します。"
 lock_deleted = "記憶したパスワードを削除しました"
 no_lock = "記憶したパスワードはありません"
+backup = "設定のバックアップ"
+save_settings = "設定を保存"
+restore_settings = "設定を復元"
+saved = "{file} に設定を保存しました"
+save_failed = "設定を保存できませんでした：{why}"
+restored = "設定を復元しました"
+restore_failed = "設定を復元できませんでした：{why}"
 
 [reboot]
 to = "再起動先"

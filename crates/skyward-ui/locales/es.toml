@@ -675,6 +675,13 @@ forget_lock = "Borrar la contraseña guardada"
 forget_lock_note = "El próximo inicio vuelve a pedir el bloqueo."
 lock_deleted = "La contraseña guardada se ha borrado"
 no_lock = "No hay ninguna contraseña guardada"
+backup = "Copia de los ajustes"
+save_settings = "Guardar ajustes"
+restore_settings = "Restaurar ajustes"
+saved = "Ajustes guardados en {file}"
+save_failed = "No se pudieron guardar los ajustes: {why}"
+restored = "Ajustes restaurados"
+restore_failed = "No se pudieron restaurar los ajustes: {why}"
 
 [reboot]
 to = "Reiniciar en"
