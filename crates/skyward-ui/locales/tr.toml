@@ -584,6 +584,7 @@ switch_and_reboot = "Geçip yeniden başlatmak için kaydırın"
 remove = "Kaldırmak için kaydırın"
 
 [page]
+file_server = "Dosya sunucusu"
 home = "Ana sayfa"
 wlan = "Wi-Fi"
 decrypt = "Şifreyi çöz"

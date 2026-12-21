@@ -1593,6 +1593,16 @@ impl App {
         self.corners = radius;
     }
 
+    /// The port the phone's storage is offered over FTP on, once a server
+    /// runs there: the pages join it to the address the WLAN joined with.
+    pub fn set_file_server(&mut self, port: Option<u16>) {
+        if self.state.file_server == port {
+            return;
+        }
+        self.state.file_server = port;
+        self.refresh();
+    }
+
     pub fn theme(&self) -> Theme {
         let w = self.pane_w();
         if self.state.dark {

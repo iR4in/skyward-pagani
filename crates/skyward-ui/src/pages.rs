@@ -350,6 +350,21 @@ fn systems_value(cx: &Ctx) -> Option<String> {
 /// What the advanced page says beside its system update entry: a download
 /// under way or waiting for the network, a newer system found, or where an
 /// update the system installed stands.
+/// Where a computer connects to the phone's storage over FTP: the address
+/// the WLAN joined with and the port the server took, or that a network is
+/// needed first.
+fn file_server_value(cx: &Ctx) -> String {
+    let l = cx.state.lang;
+    let address = cx.state.wlan.as_ref().and_then(|w| w.joined.as_ref()).and_then(|j| match &j.stage {
+        Joining::Connected(link) => Some(link.address),
+        _ => None,
+    });
+    match (cx.state.file_server, address) {
+        (Some(port), Some(address)) => format!("ftp://{address}:{port}"),
+        _ => l.pick(texts::update::WLAN_FIRST).to_string(),
+    }
+}
+
 fn update_value(cx: &Ctx) -> &'static str {
     let (s, l) = (cx.state, cx.state.lang);
     if let Some(job) = s.download.as_ref().filter(|job| job.outcome.is_none()) {
@@ -2307,6 +2322,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
     let mut c = page(cx);
     let top = t.m.content_top;
+    let file_server = file_server_value(cx);
     let tools = widgets::list(&mut c, t, f, top, &[
         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
@@ -2314,6 +2330,9 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
+        // Where a computer copies packages and backups to and from, over
+        // FTP: the address, once the WLAN has joined a network.
+        Row::new(l.pick(texts::page::FILE_SERVER)).icon(SLATE, Icon::Usb).trail(Trail::Value(&file_server)),
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),

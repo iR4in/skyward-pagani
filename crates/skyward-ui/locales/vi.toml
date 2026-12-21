@@ -584,6 +584,7 @@ switch_and_reboot = "Trượt để chuyển và khởi động lại"
 remove = "Trượt để gỡ"
 
 [page]
+file_server = "Máy chủ tệp"
 home = "Trang chủ"
 wlan = "Wi-Fi"
 decrypt = "Giải mã"

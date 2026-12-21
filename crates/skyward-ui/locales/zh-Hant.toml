@@ -579,6 +579,7 @@ switch_and_reboot = "滑動以切換並重新啟動"
 remove = "滑動以刪除"
 
 [page]
+file_server = "檔案伺服器"
 home = "主頁"
 wlan = "Wi-Fi"
 decrypt = "解密"

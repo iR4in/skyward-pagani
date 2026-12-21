@@ -227,6 +227,9 @@ pub struct State {
     /// The WLAN, as the runtime last told it; none on a phone whose WLAN the
     /// recovery does not bring up.
     pub wlan: Option<Wlan>,
+    /// The port the phone's storage is offered over FTP on, once a server
+    /// runs there; the pages join it to the address the WLAN joined with.
+    pub file_server: Option<u16>,
     /// The WLAN's switch as it was last turned, which is kept between
     /// starts: the WLAN comes on again with the recovery where it was on.
     pub wlan_on: bool,
@@ -356,6 +359,7 @@ impl Default for State {
             part_work: None,
             update: Standing::None,
             wlan: None,
+            file_server: None,
             wlan_on: false,
             saved: SavedNetworks::default(),
             left: Vec::new(),

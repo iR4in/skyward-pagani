@@ -594,6 +594,7 @@ switch_and_reboot = "Проведіть, щоб перемкнути й пере
 remove = "Проведіть, щоб видалити"
 
 [page]
+file_server = "Файловий сервер"
 home = "Головна"
 wlan = "Wi-Fi"
 decrypt = "Розшифрування"

@@ -1481,6 +1481,11 @@ impl<'a> Pages<'a> {
         };
         let mut app = App::new(first, w, h, cfg.display.density as f32 / 160.0);
         app.set_screen_corners(cfg.display.corner_radius as f32);
+        // The phone's storage offered over FTP to a computer on the same
+        // network, from the start: the page says where to connect once the
+        // WLAN has an address.
+        crate::fileserver::start(skyward_crypto::data::SDCARD);
+        app.set_file_server(crate::fileserver::port());
         // The settings kept from the starts before, read before the port came
         // up, are back before the first frame, and before file transfer
         // starts with its switch and the time zone. The pages speak the

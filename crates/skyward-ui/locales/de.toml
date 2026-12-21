@@ -584,6 +584,7 @@ switch_and_reboot = "Zum Wechseln und Neustarten schieben"
 remove = "Zum Entfernen schieben"
 
 [page]
+file_server = "Dateiserver"
 home = "Startseite"
 wlan = "WLAN"
 decrypt = "Entschlüsseln"

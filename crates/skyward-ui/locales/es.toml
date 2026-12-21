@@ -589,6 +589,7 @@ switch_and_reboot = "Desliza para cambiar y reiniciar"
 remove = "Desliza para quitar"
 
 [page]
+file_server = "Servidor de archivos"
 home = "Inicio"
 wlan = "Wi-Fi"
 decrypt = "Descifrar"

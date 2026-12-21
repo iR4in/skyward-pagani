@@ -594,6 +594,7 @@ switch_and_reboot = "Свайп для переключения и переза�
 remove = "Свайп для удаления"
 
 [page]
+file_server = "Файловый сервер"
 home = "Главная"
 wlan = "Wi-Fi"
 decrypt = "Расшифровка"

@@ -589,6 +589,7 @@ switch_and_reboot = "Scorri per cambiare e riavviare"
 remove = "Scorri per rimuovere"
 
 [page]
+file_server = "Server di file"
 home = "Home"
 wlan = "Wi-Fi"
 decrypt = "Decripta"

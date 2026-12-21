@@ -589,6 +589,7 @@ switch_and_reboot = "Glisser pour basculer et redémarrer"
 remove = "Glisser pour supprimer"
 
 [page]
+file_server = "Serveur de fichiers"
 home = "Accueil"
 wlan = "Wi-Fi"
 decrypt = "Déchiffrement"
