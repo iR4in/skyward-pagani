@@ -448,7 +448,7 @@ body{margin:0;min-height:100vh;padding:16px;display:flex;align-items:flex-start;
  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* The picture is centred on the page; the keys hang off its right side. */
 #stage{position:relative;flex:none}
-#side{position:absolute;top:0;left:100%;margin-left:18px;display:flex;flex-direction:column;gap:9px;width:212px}
+#side{position:absolute;top:90px;left:100%;margin-left:18px;display:flex;flex-direction:column;gap:9px;width:212px}
 #side button,#side input{width:100%}
 #screen{max-height:calc(100vh - 32px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
  box-shadow:0 0 0 1px #2b2f36,0 20px 55px -14px #000;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-drag:none;
