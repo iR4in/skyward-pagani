@@ -23,6 +23,7 @@ use skyward_ui::app::{
 };
 use skyward_ui::app::NotUnlocked;
 use skyward_ui::canvas::Drawn;
+use skyward_ui::device::{Core, Diag, Mem, Thermal};
 use skyward_ui::editor::{EditAct, EditKey, EditPart};
 use skyward_ui::widgets::{self, Bar, Bolt, Cap, Layer};
 use skyward_ui::{editor, fmt, pages, Canvas, Ctx, Fonts, Lang, Theme};
@@ -101,6 +102,23 @@ Info: checkpoint state = 46 :  crc compacted_summary orphan_inodes sudden-power-
 [FSCK] other corrupted bugs                          [Fail]\n\
 \n\
 Done: 38.204116 secs\n";
+
+/// The device page's readings as a phone in the recovery gives them: eight
+/// cores, the first four held at their lowest step, some load on them, and
+/// the hottest of the kernel's thermal zones.
+fn phone_device() -> Diag {
+    Diag {
+        cores: (0..8u32).map(|id| Core { id, khz: Some(if id < 4 { 1_804_800 } else { 2_649_600 }) }).collect(),
+        load: Some(23),
+        mem: Some(Mem { total: 15_472_464, available: 6_182_734 }),
+        thermals: [("cpu-0-0-usr", 674), ("battery", 352), ("skin-therm", 341), ("quiet-therm", 305)]
+            .into_iter()
+            .map(|(name, tenths)| Thermal { name: name.into(), tenths })
+            .collect(),
+        uptime: Some(11_520),
+        time: None,
+    }
+}
 
 /// The root solution the phone's system runs, and three of the modules it
 /// serves: one served, one left out, and one to be taken away.
@@ -669,7 +687,7 @@ fn main() -> Result<()> {
     let adding = |app: &mut App, name: &str, security: Security, field: Field, choosing: bool| {
         app.state.adding = Some(Adding { name: name.into(), security, field, choosing });
     };
-    let pages: [PageShot; 242] = [
+    let pages: [PageShot; 245] = [
         ("11-install-light-locked", Screen::Install, false, &|app| {
             app.state.data = Data::Locked { user: 0, keys: Keys::Digits, checking: false };
         }),
@@ -1563,6 +1581,11 @@ fn main() -> Result<()> {
                 stopping: false,
             })
         }),
+        // The device page: what the kernel tells, and the page that has not
+        // been read yet, which shows a dash in each reading's place.
+        ("260-device-light", Screen::Device, false, &|app| app.set_device(phone_device())),
+        ("260-device-dark", Screen::Device, true, &|app| app.set_device(phone_device())),
+        ("261-device-light-unread", Screen::Device, false, &|_| {}),
     ];
     // The decrypt page once the phone's secure hardware has turned down
     // what was entered: said wrong, a pattern still on the grid, and held
@@ -2564,6 +2587,7 @@ fn nezha(cfg: &DeviceConfig) -> DeviceInfo {
             design: Some(6_800_000),
             full: Some(6_543_000),
             voltage: Some(4_442_000),
+            current: Some(-412_000),
             // The recovery has no fast charging handshake with the charger.
             quick: false,
             plugged: true,

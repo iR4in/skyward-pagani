@@ -1448,6 +1448,8 @@ struct Pages<'a> {
     /// The sandboxed browser, up while its page is open: it goes with the
     /// page, and what it has under way goes with it.
     browser: Option<browser::Worker>,
+    /// The device page's readings, taken again each second the page is open.
+    device_at: Instant,
 }
 
 impl<'a> Pages<'a> {
@@ -1748,6 +1750,7 @@ impl<'a> Pages<'a> {
             seen: None,
             drive_at: Instant::now(),
             browser: None,
+            device_at: Instant::now(),
         })
     }
 
@@ -1937,6 +1940,7 @@ impl<'a> Pages<'a> {
             self.readings.ask();
             self.asked = Some(Instant::now());
         }
+        self.device_told();
         let mut drive_told = None;
         if self.drive_at.elapsed().as_secs() >= 1 {
             drive_told = look_for_drive(&mut self.plugged, &mut self.seen)?;
@@ -1999,6 +2003,17 @@ impl<'a> Pages<'a> {
             h.ticks()?;
         }
         Ok(())
+    }
+
+    /// Read the device page's readings once a second while the page is open:
+    /// the processor's load and its cores' frequencies move by the second,
+    /// and no other page asks for them.
+    fn device_told(&mut self) {
+        if self.app.screen() != Screen::Device || self.device_at.elapsed().as_secs() < 1 {
+            return;
+        }
+        self.device_at = Instant::now();
+        self.app.set_device(skyward_ui::device::now(self.app.state.diag.as_ref()));
     }
 
     /// Take in the readings taken since the last turn.

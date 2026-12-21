@@ -591,6 +591,7 @@ disable_modules = "Deslize para desativar todos"
 install_module = "Deslize para instalar"
 
 [page]
+device = "Device info"
 file_server = "Servidor de arquivos"
 home = "Início"
 wlan = "Wi-Fi"
@@ -975,6 +976,7 @@ in_about = "Configurações > Sobre o telefone"
 in_specs = "Configurações > Sobre o telefone > Todas as especificações"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "navegador web"
 wlan = "rede internet conexao"
 dual_boot = "segundo sistema trocar"
@@ -1660,3 +1662,13 @@ failed = "Não foi possível instalar o módulo"
 one = "{n} módulo"
 many = "{n} módulos"
 other = "{n} módulos"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

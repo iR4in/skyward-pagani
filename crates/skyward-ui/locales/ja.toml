@@ -581,6 +581,7 @@ disable_modules = "スライドしてすべて無効にする"
 install_module = "スライドしてインストール"
 
 [page]
+device = "Device info"
 file_server = "ファイルサーバー"
 home = "ホーム"
 wlan = "Wi-Fi"
@@ -957,6 +958,7 @@ in_about = "設定 > デバイス情報"
 in_specs = "設定 > デバイス情報 > すべての仕様"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "burauza web"
 wlan = "waifai nettowaku musen"
 dual_boot = "dyuarubuto duarubuto sekandoshisutemu kirikae"
@@ -1630,3 +1632,13 @@ installed = "モジュールをインストールしました"
 failed = "モジュールをインストールできませんでした"
 [root_modules.count]
 other = "{n} 個のモジュール"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

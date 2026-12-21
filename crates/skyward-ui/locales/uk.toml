@@ -596,6 +596,7 @@ disable_modules = "Проведіть, щоб вимкнути всі"
 install_module = "Проведіть, щоб установити"
 
 [page]
+device = "Device info"
 file_server = "Файловий сервер"
 home = "Головна"
 wlan = "Wi-Fi"
@@ -984,6 +985,7 @@ in_about = "Налаштування > Про телефон"
 in_specs = "Налаштування > Про телефон > Усі характеристики"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "brauzer web internet"
 wlan = "merezha vaifai internet bezdrotova"
 dual_boot = "dvi systemy druha podviine zavantazhennia"
@@ -1675,3 +1677,13 @@ one = "{n} модуль"
 few = "{n} модулі"
 many = "{n} модулів"
 other = "{n} модуля"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

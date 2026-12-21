@@ -596,6 +596,7 @@ disable_modules = "Свайп, чтобы отключить все"
 install_module = "Свайп, чтобы установить"
 
 [page]
+device = "Device info"
 file_server = "Файловый сервер"
 home = "Главная"
 wlan = "Wi-Fi"
@@ -984,6 +985,7 @@ in_about = "Настройки > О телефоне"
 in_specs = "Настройки > О телефоне > Все параметры"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "brauzer web internet"
 wlan = "vayfay set internet"
 dual_boot = "dvoynaya zagruzka vtoraya sistema"
@@ -1675,3 +1677,13 @@ one = "{n} модуль"
 few = "{n} модуля"
 many = "{n} модулей"
 other = "{n} модуля"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

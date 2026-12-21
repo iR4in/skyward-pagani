@@ -5,6 +5,7 @@
 use crate::canvas::{Canvas, Run};
 use crate::charge;
 use crate::color::Rgba;
+use crate::device::Diag;
 use crate::editor::{self, EditAct, EditKey, EditPart, Editor, Under};
 use crate::files::{self, FileType};
 use crate::fling::{Fling, Tracker};
@@ -174,6 +175,11 @@ pub enum Screen {
     TimeZones(Region),
     /// Saving the logs, as a bug report asks for them.
     Logs,
+    /// The phone as it is now: the processor's load and its cores'
+    /// frequencies, the memory, the battery's current, the hottest thermal
+    /// zones and how long the phone has been up, read again every second the
+    /// page is open.
+    Device,
     /// Where an update the system installed stands, and merging it into
     /// the slot it went to.
     Update,
@@ -1710,6 +1716,16 @@ impl App {
             return;
         }
         self.state.file_server = port;
+        self.refresh();
+    }
+
+    /// The device page's readings, taken again while the page is open, of
+    /// which the next reading counts its load from the last.
+    pub fn set_device(&mut self, diag: Diag) {
+        if self.state.diag.as_ref() == Some(&diag) {
+            return;
+        }
+        self.state.diag = Some(diag);
         self.refresh();
     }
 

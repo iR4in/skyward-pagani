@@ -103,6 +103,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::TimeZone => time_zone(cx),
         Screen::TimeZones(region) => time_zones(cx, region),
         Screen::Logs => logs(cx),
+        Screen::Device => device(cx),
         Screen::Update => update(cx),
         Screen::SkywardUpdate => skyward_update(cx),
         Screen::License => license(cx),
@@ -738,6 +739,112 @@ pub fn specs(cx: &Ctx) -> Frame {
     ]);
     out.extend(hits(&links.rows, &[Action::Open(Screen::License), Action::Open(Screen::FontLicense)]));
     Frame::new(t, fit(c, t, links.bottom), out, l.pick(texts::page::SPECS), top)
+}
+
+/// Where a reading was not there: a dash reads the same in every language,
+/// as the kernel's own names of the thermal zones do.
+const UNREAD: &str = "—";
+
+/// How many of the thermal zones the page lists. A phone reports dozens of
+/// them, most within a degree of their neighbours, so the hottest say the
+/// most of where the heat is.
+const ZONES_SHOWN: usize = 4;
+
+/// The phone as it is now: the processor's load and how fast each core
+/// runs, the memory, the battery's current, the hottest thermal zones and
+/// how long the phone has been up. The readings are taken again each second
+/// the page is open, so what it shows moves on its own.
+///
+/// The graphics processor's load and the factory records behind a diagnostic
+/// code are left out: no phone in the recovery tells either, and guessing at
+/// them would be worse than the page's silence on them.
+pub fn device(cx: &Ctx) -> Frame {
+    let (t, f, s, i, l) = (cx.t, cx.f, cx.state, cx.info, cx.state.lang);
+    let gap = t.m.card_gap;
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let diag = s.diag.as_ref();
+
+    let mut cpu = Vec::new();
+    if let Some(core) = &i.cpu {
+        cpu.push((l.pick(texts::specs::PROCESSOR), fmt::cpu(l, core)));
+    }
+    let load = match diag.and_then(|d| d.load) {
+        Some(share) => format!("{share}%"),
+        None => UNREAD.to_string(),
+    };
+    cpu.push((l.pick(texts::device::LOAD), load));
+    let cores = diag.map_or(&[][..], |d| &d.cores[..]);
+    let names: Vec<String> = cores.iter().map(|core| texts::device::core(l, core.id)).collect();
+    let speeds = cores.iter().map(|core| core.khz.map_or(UNREAD.to_string(), fmt::mhz));
+    cpu.extend(names.iter().map(String::as_str).zip(speeds));
+    let mut y = widgets::info_card(&mut c, t, f, top, &cpu);
+
+    let memory = match diag.and_then(|d| d.mem) {
+        Some(m) => texts::device::used_of(l, fmt::gb(m.used() * 1024), fmt::gb(m.total * 1024)),
+        None => UNREAD.to_string(),
+    };
+    y = widgets::info_card(&mut c, t, f, y + gap, &[(l.pick(texts::device::MEMORY), memory)]);
+
+    if let Some(b) = &i.battery {
+        let mut rows = vec![(l.pick(texts::specs::LEVEL), fmt::level(l, b))];
+        if let Some(v) = b.temp {
+            rows.push((l.pick(texts::specs::TEMPERATURE), fmt::celsius(v)));
+        }
+        if let Some(v) = b.current {
+            rows.push((l.pick(texts::device::CURRENT), fmt::milliamps(v)));
+        }
+        if let Some(v) = b.voltage {
+            rows.push((l.pick(texts::specs::VOLTAGE), fmt::volts(v)));
+        }
+        if let Some(v) = fmt::wear(l, b) {
+            rows.push((l.pick(texts::specs::HEALTH), v));
+        }
+        y = widgets::info_card(&mut c, t, f, y + gap, &rows);
+    }
+
+    // The kernel names the zones itself, so they come under a heading of the
+    // page's own rather than each with a label of its own.
+    y = widgets::section(&mut c, t, f, y + gap, l.pick(texts::device::THERMALS));
+    let zones: Vec<(&str, String)> = diag
+        .map_or(&[][..], |d| &d.thermals[..])
+        .iter()
+        .take(ZONES_SHOWN)
+        .map(|zone| (zone.name.as_str(), fmt::celsius(zone.tenths)))
+        .collect();
+    y = match zones.is_empty() {
+        true => widgets::footnote(&mut c, t, f, y, UNREAD),
+        false => widgets::info_card(&mut c, t, f, y, &zones),
+    };
+
+    if let Some(storage) = &i.storage {
+        let total = fmt::capacity(storage.total);
+        let storage = match storage.free.map(fmt::gb) {
+            Some(free) => texts::specs::free_of(l, free, total),
+            None => texts::specs::total_unmounted(l, total),
+        };
+        y = widgets::info_card(&mut c, t, f, y + gap, &[(l.pick(texts::specs::INTERNAL_STORAGE), storage)]);
+    }
+
+    let uptime = match diag.and_then(|d| d.uptime) {
+        Some(seconds) => texts::device::uptime_of(l, seconds / 3600, seconds % 3600 / 60),
+        None => UNREAD.to_string(),
+    };
+    let mut boot = vec![(l.pick(texts::device::UPTIME), uptime)];
+    if let Some(kernel) = &i.kernel {
+        boot.push((l.pick(texts::specs::KERNEL_VERSION), kernel.clone()));
+    }
+    boot.push((l.pick(texts::specs::MODEL), i.model.clone()));
+    if let Some(v) = &i.os_version {
+        boot.push((l.pick(texts::specs::OS_VERSION), v.clone()));
+    }
+    if let Some(v) = &i.android {
+        boot.push((l.pick(texts::specs::ANDROID_VERSION), v.clone()));
+    }
+    boot.push((l.pick(texts::specs::RECOVERY_VERSION), format!("Skyward {VERSION}")));
+    y = widgets::info_card(&mut c, t, f, y + gap, &boot);
+
+    Frame::new(t, fit(c, t, y), Vec::new(), l.pick(texts::page::DEVICE), top)
 }
 
 /// The data partition and its users' own files. The page opens the
@@ -2409,6 +2516,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
+        Row::new(l.pick(texts::page::DEVICE)).icon(TEAL, Icon::Module),
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
         // Where a computer copies packages and backups to and from, over
         // FTP: the address, once the WLAN has joined a network.
@@ -2420,6 +2528,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Relabel),
         Action::Open(Screen::Filesystems),
         Action::Open(Screen::Logs),
+        Action::Open(Screen::Device),
         Action::Open(Screen::Update),
     ]);
     Frame::new(t, c, out, l.pick(texts::page::ADVANCED), top)

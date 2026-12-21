@@ -586,6 +586,7 @@ disable_modules = "Trượt để tắt tất cả"
 install_module = "Trượt để cài"
 
 [page]
+device = "Device info"
 file_server = "Máy chủ tệp"
 home = "Trang chủ"
 wlan = "Wi-Fi"
@@ -966,6 +967,7 @@ in_about = "Cài đặt > Về điện thoại"
 in_specs = "Cài đặt > Về điện thoại > Tất cả thông số"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "trinhduyet trinh duyet web"
 wlan = "mang khongday khong day"
 dual_boot = "khoidongkep khoi dong kep haihethong"
@@ -1645,3 +1647,13 @@ failed = "Không cài được mô-đun"
 [root_modules.count]
 one = "{n} mô-đun"
 other = "{n} mô-đun"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

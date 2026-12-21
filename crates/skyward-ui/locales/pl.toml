@@ -596,6 +596,7 @@ disable_modules = "Przesuń, aby wyłączyć wszystkie"
 install_module = "Przesuń, aby zainstalować"
 
 [page]
+device = "Device info"
 file_server = "Serwer plików"
 home = "Ekran główny"
 wlan = "Wi-Fi"
@@ -984,6 +985,7 @@ in_about = "Ustawienia > O telefonie"
 in_specs = "Ustawienia > O telefonie > Wszystkie parametry"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "przegladarka web"
 wlan = "siec internet bezprzewodowa"
 dual_boot = "dwa systemy drugi przelaczanie"
@@ -1675,3 +1677,13 @@ one = "{n} moduł"
 few = "{n} moduły"
 many = "{n} modułów"
 other = "{n} modułu"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"
