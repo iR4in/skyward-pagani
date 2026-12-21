@@ -46,11 +46,28 @@ group = "nfc"
 mode = 0o660
 paths = ["/dev/nq-nci"]
 
+# The recovery is not OPPO's. init starts phoenix_recovery beside the
+# recovery service: it waits for /proc/phoenix, which only OPPO's recovery
+# makes, counts the minutes down to a restart, and sets sys.powerctl when
+# they run out, so under this recovery it would restart the phone after
+# half an hour and take the boot request in misc with it. The stock
+# recovery's own init.rc starts it as a critical service, and its
+# /system/bin/phoenix_recovery is in the ramdisk this image is made on.
+[recovery]
+supervisor = "phoenix_recovery"
+
 # The firmware the WLAN chip loads, and the programs the secure world runs
 # for the secure element's service, are in the modem partition, which the
 # phone shows at /vendor/firmware_mnt and its own recovery leaves unmounted.
 [firmware]
 partition = "modem"
+# The kernel starts the ADSP a few seconds in and asks the firmware loader
+# for its images before this partition is mounted, and asks only once: the
+# processor stays offline. Its PMIC GLINK services are what the phone's
+# charger driver talks to, so without it the charger framework never makes
+# the battery, and no level or temperature is shown. Started again once the
+# firmware is in reach.
+remoteprocs = ["adsp"]
 
 # The persist partition, which the phone mounts at /mnt/vendor/persist. The
 # secure world keeps its own files there, through a listener qseecomd
@@ -91,6 +108,11 @@ supplicant = "/vendor/bin/hw/wpa_supplicant"
 libraries = ["/system/lib64", "/vendor/lib64"]
 service = "android.hardware.wifi.supplicant.ISupplicant/default"
 probe = "http://connectivitycheck.gstatic.cn/generate_204"
+# The chip loads its firmware from the modem partition once the platform
+# driver is told it may start, and takes about twenty seconds over it: the
+# page would sit on that the first time the WLAN is turned on. Brought up
+# as the recovery starts, the interface is there before the page is opened.
+warm_at_startup = true
 
 # qcom-hv-haptics: the motor's period of one swing is in t_lra_us, 5882 µs,
 # which is a motor swinging at 170 Hz. The driver's own lra_frequency_hz says
@@ -138,12 +160,8 @@ logs = [
 ]
 
 # No [update]: ColorOS's own updates are switched off on this phone, and its
-# server speaks a protocol this build does not carry.  Skyward's own update
+# server speaks a protocol this build does not carry. Skyward's own update
 # comes from GitHub releases, which needs no server here.
-#
-# No [recovery] supervisor yet, and no [firmware] remoteprocs, and no
-# [wlan] warm_at_startup: the 0.6.1 code does not carry those keys yet, and
-# they are added with the code that reads them (see the porting plan).
 #
 # No [stock]: OnePlus publishes no full package at an address the packer
 # takes a recovery partition out of, so the image is built on the recovery

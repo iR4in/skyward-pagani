@@ -56,6 +56,9 @@ pub struct DeviceConfig {
     /// recovery leaves it out of their reach.
     #[serde(default)]
     pub firmware: Option<FirmwarePartition>,
+    /// The phone's own recovery, on phones whose recovery is not Android's.
+    #[serde(default)]
+    pub recovery: Recovery,
     #[serde(default, rename = "service")]
     pub services: Vec<Service>,
     /// The vibration motor's click, on phones that have one.
@@ -89,6 +92,18 @@ pub struct DeviceConfig {
     /// The stock build the recovery is made on.
     #[serde(default)]
     pub stock: Option<Stock>,
+}
+
+/// The phone's own recovery, on phones whose recovery is not Android's: a
+/// program of the maker's that its init starts beside the recovery service,
+/// which watches the recovery through files of its own and restarts the
+/// phone when the minutes it counts run out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Recovery {
+    /// The service init starts it as, which the packed recovery's init
+    /// leaves out: it waits for a recovery that is not this one.
+    #[serde(default)]
+    pub supervisor: Option<String>,
 }
 
 /// The stock build a recovery is made on: the phone maker's full update
@@ -134,6 +149,12 @@ pub struct Wlan {
     /// The page the stock system asks over plain HTTP to tell whether a
     /// network reaches the internet, which answers 204 with nothing.
     pub probe: String,
+    /// Whether the driver is brought up as the recovery starts rather than
+    /// when the pages ask for it: the chip loads its firmware from the
+    /// modem partition over some twenty seconds on the 13T, which the page
+    /// would otherwise sit on the first time the WLAN is turned on.
+    #[serde(default)]
+    pub warm_at_startup: bool,
 }
 
 /// A value written to a file, such as a switch in sysfs.
@@ -152,6 +173,13 @@ pub struct Write {
 pub struct FirmwarePartition {
     /// The partition's name, without the slot it is of.
     pub partition: String,
+    /// Processors the kernel starts before this partition is mounted,
+    /// which therefore ask the firmware loader for their images too early
+    /// and stay down when it has nothing to give them: their names as the
+    /// remoteproc devices carry them, such as `adsp`. Each that is not
+    /// running is started again once the partition is in reach.
+    #[serde(default)]
+    pub remoteprocs: Vec<String>,
 }
 
 /// A file a driver asks the firmware loader for, and where it is.
@@ -231,9 +259,12 @@ pub struct Haptics {
     /// driver plays the waveforms it keeps.
     #[serde(default)]
     pub click: Option<i16>,
-    /// The file the driver says the motor's resonant frequency in, in
-    /// tenths of a hertz whatever its label.
+    /// The file the driver says the motor's resonant frequency in, in the
+    /// way `resonance_unit` names.
     pub resonance: String,
+    /// How the file says the frequency.
+    #[serde(default)]
+    pub resonance_unit: Resonance,
     pub strength: Strength,
     /// Whether the strength goes into the samples made, each made that
     /// share of itself and played at the driver's full magnitude, on
@@ -241,6 +272,21 @@ pub struct Haptics {
     /// magnitude between none and the full one it is given.
     #[serde(default)]
     pub scale_samples: bool,
+}
+
+/// How a driver's file says the motor's resonant frequency: the same motor,
+/// and the maker's build of its driver writing the value one of these ways.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resonance {
+    /// In tenths of a hertz, as the 17 Ultra's driver writes it.
+    #[default]
+    TenthsOfHertz,
+    /// In whole hertz, as the Ace 5 Pro's writes it once it has calibrated.
+    Hertz,
+    /// As the period of one swing in microseconds, as that driver writes it
+    /// before it has calibrated at all, when its hertz file says 0.
+    Microseconds,
 }
 
 /// How strongly the click plays, each as a share of the most its waveform
@@ -306,6 +352,20 @@ pub struct Device {
     /// System property that carries the vendor OS version.
     #[serde(default = "default_os_version_prop")]
     pub os_version_prop: String,
+    /// The other names the phone's own builds give it, which its update and
+    /// wipe packages name it by: OPPO's builds say the model code, such as
+    /// `OP60F5L1`, where the phone is known by a codename of its own, and an
+    /// older build may say another name again.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+}
+
+impl Device {
+    /// The names the phone answers to, its codename first: what a package
+    /// that is for it may call it, and what the pages call it.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.codename.as_str()).chain(self.aliases.iter().map(String::as_str))
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -507,10 +567,11 @@ fn default_module_sources() -> Vec<String> {
     vec!["vendor_boot".into(), "vendor_dlkm".into(), "vendor".into()]
 }
 
-/// The phone a device configuration is for, read on its own: the
+/// The names the phone a device configuration is for answers to, read on
+/// its own: the codename, and the names its own builds give it. The
 /// configuration a newer build of Skyward carries may hold what this build
 /// does not read.
-pub fn codename(text: &str) -> Result<String> {
+pub fn names(text: &str) -> Result<Vec<String>> {
     #[derive(Deserialize)]
     struct Named {
         device: NamedDevice,
@@ -518,9 +579,17 @@ pub fn codename(text: &str) -> Result<String> {
     #[derive(Deserialize)]
     struct NamedDevice {
         codename: String,
+        #[serde(default)]
+        aliases: Vec<String>,
     }
     let named: Named = toml::from_str(text).context("parse device config")?;
-    Ok(named.device.codename)
+    Ok(std::iter::once(named.device.codename).chain(named.device.aliases).collect())
+}
+
+/// The phone a device configuration is for, by its codename, read on its
+/// own.
+pub fn codename(text: &str) -> Result<String> {
+    names(text).map(|mut names| names.remove(0))
 }
 
 impl DeviceConfig {
@@ -778,7 +847,6 @@ mod tests {
             [Write { path: "/sys/class/touch/touch_dev/enable_touch_raw".into(), value: "0".into() }],
             "its controller reports positions itself"
         );
-        assert_eq!(cfg.firmware, Some(FirmwarePartition { partition: "modem".into() }));
         assert_eq!(cfg.partitions.mounted, ["persist"], "the secure world keeps its own files there");
         let [post_boot] = &cfg.services[..] else { panic!("one program: those that use the phone's keys are read from the phone's own partitions") };
         assert_eq!(post_boot.path, "/vendor/bin/sh");
@@ -800,7 +868,7 @@ mod tests {
         assert_eq!(cfg.device.model, "OnePlus 13T");
         assert!(cfg.device.ab, "the 13T keeps a slot for each of A and B");
         assert_eq!(cfg.device.os_version_prop, "ro.build.display.id", "ColorOS names the build it runs in the display id");
-        let soc = cfg.device.soc.expect("the 13T names its SoC");
+        let soc = cfg.device.soc.clone().expect("the 13T names its SoC");
         assert_eq!(soc.en, "Snapdragon® 8 Elite Mobile Platform");
         assert_eq!((cfg.display.width, cfg.display.height, cfg.display.density), (1216, 2640, 560));
         assert_eq!(cfg.display.corner_radius, 154);
@@ -811,7 +879,6 @@ mod tests {
             [Owners { user: "nfc".into(), group: "nfc".into(), mode: 0o660, paths: vec!["/dev/nq-nci".into()] }],
             "the secure element's service runs as system:nfc"
         );
-        assert_eq!(cfg.firmware, Some(FirmwarePartition { partition: "modem".into() }));
         assert_eq!(cfg.partitions.mounted, ["persist"]);
         let [post_boot] = &cfg.services[..] else { panic!("one program: the phone's own post boot script") };
         assert_eq!(post_boot.args, ["/vendor/bin/init.kernel.post_boot.sh"]);
@@ -826,6 +893,12 @@ mod tests {
         assert_eq!(cfg.backup.efs, ["modemst1", "modemst2", "fsg", "fsc", "persist"]);
         assert!(cfg.backup.data_skipped.contains(&"vendor/secure_element".to_string()));
         assert!(cfg.wipe.logs.contains(&"/data/vendor/ramdump".to_string()));
+        assert_eq!(cfg.recovery.supervisor.as_deref(), Some("phoenix_recovery"), "OPPO's init starts it beside the recovery and restarts the phone when its minutes run out");
+        assert_eq!(cfg.firmware, Some(FirmwarePartition { partition: "modem".into(), remoteprocs: vec!["adsp".into()] }), "the charger's driver talks to the ADSP's PMIC GLINK services");
+        assert!(wlan.warm_at_startup, "the chip takes some twenty seconds to load its firmware from the modem partition");
+        assert_eq!(haptics.resonance_unit, Resonance::Microseconds, "t_lra_us says the period of one swing, not a frequency");
+        assert!(cfg.device.aliases.iter().any(|n| n == "OP60F5L1"), "OPPO's packages name the phone by the model code");
+        assert_eq!(cfg.device.names().collect::<Vec<_>>(), ["pagani", "OP60F5L1", "PKX110", "ossi"]);
         assert!(cfg.update.is_none(), "ColorOS's own updates are switched off on this phone");
         assert!(cfg.stock.is_none(), "the stock recovery was read off the phone, not fetched");
     }

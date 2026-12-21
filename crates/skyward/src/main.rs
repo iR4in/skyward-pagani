@@ -554,6 +554,7 @@ fn bring_up(cfg: &DeviceConfig, slot: skyward_vab::Slot, found: Result<keys::Fou
     std::fs::write(FIRMWARE_FALLBACK, "1").with_context(|| format!("write 1 to {FIRMWARE_FALLBACK}"))?;
     if let Some(firmware) = &cfg.firmware {
         mount_firmware(&firmware.partition)?;
+        start_remoteprocs(&firmware.remoteprocs)?;
     }
     for name in &cfg.partitions.mounted {
         let at = skyward_block::fstab::mount(name)?;
@@ -620,6 +621,12 @@ fn bring_up(cfg: &DeviceConfig, slot: skyward_vab::Slot, found: Result<keys::Fou
         skyward_sys::kmsg(&format!("for the phone's keys: {}", line.replace("\n  ", ", ")))?;
     }
     keys::start(&steps, &module_folders(cfg)?)?;
+    // A chip that takes its time to load its firmware has its driver brought
+    // up now, on a thread of its own, so that the WLAN page finds the
+    // interface there rather than waiting for it.
+    if let Some(wlan) = cfg.wlan.as_ref().filter(|w| w.warm_at_startup) {
+        wlan::warm(wlan, module_folders(cfg)?);
+    }
     agree_on_the_notes_key(&registering)
 }
 
@@ -738,6 +745,46 @@ fn mount_firmware(partition: &str) -> Result<()> {
     std::fs::create_dir_all(shown).with_context(|| format!("make {}", shown.display()))?;
     skyward_block::mount::bind(&at, shown)?;
     skyward_sys::kmsg(&format!("{partition} is mounted on {}, shown at {}", at.display(), shown.display()))
+}
+
+/// Where the kernel lists its remoteprocs.
+#[cfg(target_os = "android")]
+const REMOTEPROCS: &str = "/sys/class/remoteproc";
+
+/// Start each processor the configuration names that is not running, now
+/// that the firmware partition is in reach: the kernel asked the firmware
+/// loader for its images as it started, before the partition was mounted,
+/// and does not ask again, so the processor stayed offline. The charger's
+/// driver talks to the services on the ADSP, so without it the battery is
+/// never made and no level or temperature is shown. A processor that cannot
+/// be started leaves the recovery usable, so the reason goes to the kernel
+/// log.
+#[cfg(target_os = "android")]
+fn start_remoteprocs(names: &[String]) -> Result<()> {
+    for name in names {
+        let wanted = format!("remoteproc-{name}");
+        let dir = match std::fs::read_dir(REMOTEPROCS) {
+            Ok(entries) => entries.filter_map(|e| e.ok()).map(|e| e.path()).find(|d| {
+                std::fs::read_to_string(d.join("name")).is_ok_and(|n| n.trim().ends_with(&wanted))
+            }),
+            Err(e) => {
+                skyward_sys::kmsg(&format!("no processors to start: {e}"))?;
+                return Ok(());
+            }
+        };
+        let Some(dir) = dir else {
+            skyward_sys::kmsg(&format!("no {name} processor to start"))?;
+            continue;
+        };
+        if std::fs::read_to_string(dir.join("state")).is_ok_and(|s| s.trim() == "running") {
+            continue;
+        }
+        match std::fs::write(dir.join("state"), "start") {
+            Ok(()) => skyward_sys::kmsg(&format!("{name} started with its firmware in reach"))?,
+            Err(e) => skyward_sys::kmsg(&format!("{name} not started: {e}"))?,
+        }
+    }
+    Ok(())
 }
 
 /// What the phone's own secure services read to tell the secure world which

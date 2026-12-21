@@ -23,7 +23,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -745,9 +745,31 @@ impl Station {
     }
 }
 
+/// One thread brings the driver up at a time: the one that warms it as the
+/// recovery starts and the one that turns the WLAN on would otherwise load
+/// the same modules and wait on the same interface each their own way, and
+/// the one that turns it on would count its wait from its own start.
+static BRINGING_UP: Mutex<()> = Mutex::new(());
+
+/// Bring the driver up as the recovery starts, on a thread of its own, so
+/// that the chip's firmware has loaded by the time the pages ask for the
+/// interface rather than being waited through on the page.
+pub fn warm(cfg: &Config, modules: Vec<PathBuf>) {
+    let cfg = cfg.clone();
+    let warmed = thread::Builder::new().name("wlan warm".into()).spawn(move || {
+        if let Err(e) = bring_up(&cfg, &modules) {
+            let _ = skyward_sys::kmsg(&format!("the WLAN is not warmed up: {e:#}"));
+        }
+    });
+    if let Err(e) = warmed {
+        let _ = skyward_sys::kmsg(&format!("the WLAN is not warmed up: {e}"));
+    }
+}
+
 /// Load the driver where its interface is not there yet, and bring the
 /// interface up.
 fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
+    let _one_at_a_time = BRINGING_UP.lock().unwrap_or_else(|e| e.into_inner());
     let net = Path::new("/sys/class/net").join(&cfg.interface);
     if !net.exists() {
         for file in &cfg.firmware {

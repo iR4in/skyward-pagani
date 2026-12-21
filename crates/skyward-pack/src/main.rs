@@ -135,8 +135,20 @@ fn main() -> Result<()> {
                 anyhow::bail!("{} holds {}, which is not a stock recovery", stock.display(), e.name);
             }
             let read = |p: &PathBuf| std::fs::read(p).with_context(|| format!("read {}", p.display()));
-            skyward_config::DeviceConfig::load(&config)?;
+            let device = skyward_config::DeviceConfig::load(&config)?;
             rd.replace(paths::RECOVERY, read(&binary)?)?;
+            // Some phones' init starts a recovery program of the maker's
+            // beside the recovery service, which waits for a recovery that
+            // is not this one, and reboots the phone when the minutes it
+            // counts run out: init leaves it out where the configuration
+            // names it.
+            if let Some(name) = &device.recovery.supervisor {
+                let rc = String::from_utf8(rd.find(INIT_RC).with_context(|| format!("{INIT_RC} is not in the ramdisk"))?.data.clone())
+                    .with_context(|| format!("{INIT_RC} is not text"))?;
+                let (left_out, found) = without_service(&rc, name);
+                ensure!(found, "{INIT_RC} starts no service named {name}");
+                rd.replace(INIT_RC, left_out.into_bytes())?;
+            }
             // Install scripts look for the commands a stock recovery lacks
             // among its programs, and its unzip there too, a link to ziptool
             // until it points here; the recovery binary is each of them.
@@ -196,6 +208,9 @@ fn main() -> Result<()> {
 
 /// The partition a recovery is made on, as a full update package names it.
 const RECOVERY: &str = "recovery";
+
+/// Where the recovery's init keeps its own actions and services.
+const INIT_RC: &str = "system/etc/init/hw/init.rc";
 
 /// Take the recovery partition out of the stock build's full update package
 /// on its server, reading only what that partition takes of it, and write it
@@ -273,6 +288,36 @@ fn without(props: &[u8], names: &[&str]) -> Vec<u8> {
     out
 }
 
+/// `rc` with the service `name` and every line of its block, and the
+/// `start`/`stop`/`restart` of it, commented out; and whether any of them
+/// was there. The block's own comments and blank lines are left as they
+/// are: init reads them for nothing.
+fn without_service(rc: &str, name: &str) -> (String, bool) {
+    let declared = format!("service {name}");
+    let mut out = String::with_capacity(rc.len());
+    let mut found = false;
+    let mut in_block = false;
+    for line in rc.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        let command = body.trim();
+        // A line of its own begins an action or a service, and the lines
+        // under it are its own; a blank line or a comment leaves both as
+        // they were.
+        if !(body.starts_with(' ') || body.starts_with('\t')) && !command.is_empty() && !command.starts_with('#') {
+            in_block = command.strip_prefix(&declared).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '));
+            found |= in_block;
+        }
+        let called = ["start ", "stop ", "restart "].iter().any(|c| command.strip_prefix(c).is_some_and(|rest| rest == name));
+        found |= called;
+        let own = in_block && !command.is_empty() && !command.starts_with('#');
+        if own || called {
+            out.push_str("# ");
+        }
+        out.push_str(line);
+    }
+    (out, found)
+}
+
 /// Write `bytes`, the image `img` makes, to `out`.
 fn write(out: &Path, img: &BootImage, bytes: &[u8]) -> Result<()> {
     std::fs::write(out, bytes).with_context(|| format!("write {}", out.display()))?;
@@ -310,6 +355,20 @@ fn list(image: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_is_taken_out_by_name_alone() {
+        let rc = "on early-init\n    start phoenix_recovery\n    start phoenix_recovery2\n\nservice phoenix_recovery /system/bin/phoenix_recovery\n    critical\n    user root\n\nservice recovery /system/bin/recovery\n    socket recovery stream 422 system system\n";
+        let (out, found) = without_service(rc, "phoenix_recovery");
+        assert!(found, "the service and its start line are there to take out");
+        assert!(!out.lines().any(|l| !l.trim_start().starts_with('#')
+            && (l.trim() == "start phoenix_recovery" || l.trim_start().starts_with("service phoenix_recovery "))));
+        assert!(!out.contains("\n    critical\n"), "the block's own lines go with it");
+        assert!(out.contains("    start phoenix_recovery2\n"), "a longer name is another service");
+        assert!(out.contains("\nservice recovery /system/bin/recovery\n"), "the recovery service stays");
+        assert!(out.contains("\n    socket recovery stream 422 system system\n"), "the lines of a service that stays are untouched");
+        assert!(!without_service("on boot\n    start other\n", "phoenix_recovery").1, "a service the init does not start");
+    }
 
     #[test]
     fn the_lines_that_set_a_name_are_the_only_ones_left_out() {
