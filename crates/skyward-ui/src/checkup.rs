@@ -9,10 +9,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// One check: what it asks after, whether that answered, and what it said.
+/// One check: what it asks after, what stops working where it does not
+/// answer, whether it answered, and what it said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
     pub name: &'static str,
+    /// What the recovery cannot do while this part is silent.
+    pub affects: &'static str,
     pub ok: bool,
     pub detail: String,
 }
@@ -25,7 +28,7 @@ pub fn now() -> Vec<Check> {
 /// The answers of the phone laid out under `root`.
 pub fn collect(root: &Path) -> Vec<Check> {
     let mut checks = Vec::new();
-    let mut add = |name: &'static str, ok: bool, detail: String| checks.push(Check { name, ok, detail });
+    let mut add = |name: &'static str, affects: &'static str, ok: bool, detail: String| checks.push(Check { name, affects, ok, detail });
 
     // The panel: its backlight, the node the display driver booted with,
     // and the card this recovery draws on.
@@ -33,14 +36,14 @@ pub fn collect(root: &Path) -> Vec<Check> {
         Some(dir) => {
             let top = text(&dir.join("max_brightness"));
             let at = text(&dir.join("brightness"));
-            add("Panel backlight", top.is_some() && at.is_some(), format!("max {}, at {}", top.unwrap_or_else(|| UNREAD.into()), at.unwrap_or_else(|| UNREAD.into())));
+            add("Panel backlight", "亮度和息屏：背光不来就是一块黑屏", top.is_some() && at.is_some(), format!("max {}, at {}", top.unwrap_or_else(|| UNREAD.into()), at.unwrap_or_else(|| UNREAD.into())));
         }
-        None => add("Panel backlight", false, "no /sys/class/backlight".into()),
+        None => add("Panel backlight", "亮度和息屏：背光不来就是一块黑屏", false, "no /sys/class/backlight".into()),
     }
     let panel = text(&root.join("sys/module/msm_drm/parameters/dsi_display0"));
     let name = panel.as_deref().and_then(|p| p.split(':').next()).unwrap_or("").to_string();
-    add("Panel", !name.is_empty(), if name.is_empty() { UNREAD.into() } else { name });
-    add("Display card", root.join("dev/dri/card0").exists(), "/dev/dri/card0".into());
+    add("Panel", "整块显示：面板和驱动对不上就是花屏或黑屏", !name.is_empty(), if name.is_empty() { UNREAD.into() } else { name });
+    add("Display card", "画面输出：没有它整页都画不出来", root.join("dev/dri/card0").exists(), "/dev/dri/card0".into());
 
     // The touchscreen, as the kernel registers it.
     let devices = text(&root.join("proc/bus/input/devices")).unwrap_or_default();
@@ -48,33 +51,33 @@ pub fn collect(root: &Path) -> Vec<Check> {
         .iter()
         .find(|needle| devices.to_lowercase().contains(**needle))
         .map(|needle| (*needle).to_string());
-    add("Touchscreen", touch.is_some(), touch.clone().unwrap_or_else(|| "no touch device".into()));
+    add("Touchscreen", "触摸：点按、滑动、屏上键盘", touch.is_some(), touch.clone().unwrap_or_else(|| "no touch device".into()));
 
     // What the phone can still give: charge and heat.
     let charge = text(&root.join("sys/class/power_supply/battery/capacity"));
-    add("Battery", charge.is_some(), charge.map(|c| format!("{c}%")).unwrap_or_else(|| UNREAD.into()));
+    add("Battery", "电量显示和充电状态", charge.is_some(), charge.map(|c| format!("{c}%")).unwrap_or_else(|| UNREAD.into()));
     let zones = fs::read_dir(root.join("sys/class/thermal")).map(|dirs| {
         dirs.flatten()
             .filter(|entry| text(&entry.path().join("temp")).is_some())
             .count()
     });
     let zones = zones.unwrap_or(0);
-    add("Thermal zones", zones > 0, format!("{zones} reporting"));
+    add("Thermal zones", "温度读数：设备信息页和过热判断", zones > 0, format!("{zones} reporting"));
 
     // The motor, the modules and the folders they come from.
-    add("Haptics", root.join("sys/class/qcom-haptics").exists(), "/sys/class/qcom-haptics".into());
+    add("Haptics", "振动：点按钮和开关的反馈", root.join("sys/class/qcom-haptics").exists(), "/sys/class/qcom-haptics".into());
     let modules = text(&root.join("proc/modules")).unwrap_or_default();
     let loaded = modules.lines().count();
-    add("Kernel modules", loaded > 0, format!("{loaded} loaded"));
+    add("Kernel modules", "驱动来源：触摸、振动、NFC、WLAN", loaded > 0, format!("{loaded} loaded"));
     let wlan = modules.lines().find(|line| line.contains("qca_cld") || line.starts_with("wlan")).map(|line| line.split_whitespace().next().unwrap_or("").to_string());
-    add("WLAN module", wlan.is_some(), wlan.clone().unwrap_or_else(|| "not loaded".into()));
+    add("WLAN module", "WLAN 联网：FTP、镜像、系统更新、浏览器", wlan.is_some(), wlan.clone().unwrap_or_else(|| "not loaded".into()));
     for (name, folder) in [("Modules: vendor_dlkm", "vendor_dlkm/lib/modules"), ("Modules: system_dlkm", "system_dlkm/lib/modules")] {
         let ko = count(&root.join(folder), "ko");
         let said = match ko {
             0 => format!("missing /{folder}"),
             n => format!("{n} modules in /{folder}"),
         };
-        add(name, ko > 0, said);
+        add(name, "驱动加载：模块从这里读出来", ko > 0, said);
     }
 
     // The USB functions this recovery serves, and where its files are.
@@ -84,10 +87,10 @@ pub fn collect(root: &Path) -> Vec<Check> {
             0 => format!("missing /{folder}"),
             n => format!("{n} endpoints in /{folder}"),
         };
-        add(name, endpoints > 0, said);
+        add(name, if name.contains("adb") { "adb 调试、导出日志、抓现场数据" } else { "文件传输：电脑上看到手机存储" }, endpoints > 0, said);
     }
     let storage = fs::read_dir(root.join("sdcard")).ok().map(|entries| entries.flatten().count());
-    add("Internal storage", storage.is_some(), match &storage {
+    add("Internal storage", "文件管理、备份与恢复、设置备份、浏览器运行时", storage.is_some(), match &storage {
         Some(entries) => format!("/sdcard {entries} entries"),
         None => "/sdcard not open".into(),
     });
@@ -96,7 +99,7 @@ pub fn collect(root: &Path) -> Vec<Check> {
         .unwrap_or_default();
     let needed = ["super", "recovery_a"];
     let missing: Vec<&str> = needed.iter().copied().filter(|n| !names.contains(&n.to_string())).collect();
-    add("Partitions", missing.is_empty() && !names.is_empty(), match (names.len(), missing.is_empty()) {
+    add("Partitions", "安装、备份、恢复、清除数据", missing.is_empty() && !names.is_empty(), match (names.len(), missing.is_empty()) {
         (0, _) => "no /dev/block/by-name".into(),
         (_, true) => format!("{} partitions", names.len()),
         (_, false) => format!("missing {}", missing.join(", ")),
@@ -196,6 +199,7 @@ mod tests {
         let checks = collect(root);
         let failed: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
+        assert!(checks.iter().all(|c| !c.affects.is_empty()), "every check says what it breaks");
         let detail = |name: &str| checks.iter().find(|c| c.name == name).map(|c| c.detail.clone());
         assert_eq!(detail("Panel backlight").as_deref(), Some("max 4094, at 1626"));
         assert_eq!(detail("Panel").as_deref(), Some("qcom,mdss_dsi_panel_AA594_P_7_A0020_dsc_cmd"));
