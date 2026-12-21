@@ -16,6 +16,15 @@ pub enum Missing {
     Details,
 }
 
+/// Where a browser mirrors the pages from: the port its server took and
+/// the token every request carries, which the pages join to the address
+/// the WLAN joined with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mirror {
+    pub port: u16,
+    pub token: String,
+}
+
 /// Choices the pages show and the user changes, and where installing
 /// stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +252,9 @@ pub struct State {
     /// The port the phone's storage is offered over FTP on, once a server
     /// runs there; the pages join it to the address the WLAN joined with.
     pub file_server: Option<u16>,
+    /// Where a browser mirrors the pages from, once its server runs; the
+    /// pages join it to the address the WLAN joined with.
+    pub mirror: Option<Mirror>,
     /// The WLAN's switch as it was last turned, which is kept between
     /// starts: the WLAN comes on again with the recovery where it was on.
     pub wlan_on: bool,
@@ -385,6 +397,7 @@ impl Default for State {
             update: Standing::None,
             wlan: None,
             file_server: None,
+            mirror: None,
             wlan_on: false,
             saved: SavedNetworks::default(),
             keep_lock: false,

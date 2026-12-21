@@ -592,6 +592,7 @@ install_module = "Glisser pour installer"
 
 [page]
 file_server = "Serveur de fichiers"
+mirror = "Miroir"
 home = "Accueil"
 wlan = "Wi-Fi"
 decrypt = "Déchiffrement"

@@ -30,6 +30,7 @@ use skyward_root::Module;
 use skyward_systems::{Held, Other, Who};
 use skyward_vab::{Slot, Standing};
 use std::borrow::Cow;
+use std::net::Ipv4Addr;
 use std::path::Path;
 
 // The colours the stock Settings fills its icons' tiles with, the same in
@@ -393,13 +394,30 @@ fn modules_value(cx: &Ctx) -> Option<String> {
 /// needed first.
 fn file_server_value(cx: &Ctx) -> String {
     let l = cx.state.lang;
-    let address = cx.state.wlan.as_ref().and_then(|w| w.joined.as_ref()).and_then(|j| match &j.stage {
-        Joining::Connected(link) => Some(link.address),
-        _ => None,
-    });
-    match (cx.state.file_server, address) {
+    match (cx.state.file_server, wlan_address(cx)) {
         (Some(port), Some(address)) => format!("ftp://{address}:{port}"),
         _ => l.pick(texts::update::WLAN_FIRST).to_string(),
+    }
+}
+
+/// Where a browser mirrors the pages from: the address the WLAN joined
+/// with, the port the server took and the token it asks for, or that a
+/// network is needed first.
+fn mirror_value(cx: &Ctx) -> String {
+    let l = cx.state.lang;
+    match (cx.state.mirror.as_ref(), wlan_address(cx)) {
+        (Some(mirror), Some(address)) => format!("http://{address}:{}?k={}", mirror.port, mirror.token),
+        _ => l.pick(texts::update::WLAN_FIRST).to_string(),
+    }
+}
+
+/// The address the WLAN joined a network with, once it has one: what the
+/// servers the phone offers are reached at.
+fn wlan_address(cx: &Ctx) -> Option<Ipv4Addr> {
+    let joined = cx.state.wlan.as_ref()?.joined.as_ref()?;
+    match &joined.stage {
+        Joining::Connected(link) => Some(link.address),
+        _ => None,
     }
 }
 
@@ -2412,6 +2430,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
     let mut c = page(cx);
     let top = t.m.content_top;
     let file_server = file_server_value(cx);
+    let mirror = mirror_value(cx);
     let tools = widgets::list(&mut c, t, f, top, &[
         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
@@ -2422,6 +2441,9 @@ pub fn advanced(cx: &Ctx) -> Frame {
         // Where a computer copies packages and backups to and from, over
         // FTP: the address, once the WLAN has joined a network.
         Row::new(l.pick(texts::page::FILE_SERVER)).icon(SLATE, Icon::Usb).trail(Trail::Value(&file_server)),
+        // Where a computer watches and works the pages from its browser,
+        // over the network the phone joined: the address it is opened at.
+        Row::new(l.pick(texts::page::MIRROR)).icon(SLATE, Icon::Globe).trail(Trail::Value(&mirror)),
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),

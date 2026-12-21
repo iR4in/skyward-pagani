@@ -1724,6 +1724,21 @@ impl App {
         self.refresh();
     }
 
+    /// The port and token the pages are mirrored into a browser over, once
+    /// a server runs there: the pages join them to the address the WLAN
+    /// joined with.
+    pub fn set_mirror(&mut self, port: Option<u16>, token: Option<&str>) {
+        let mirror = match (port, token) {
+            (Some(port), Some(token)) => Some(Mirror { port, token: token.to_string() }),
+            _ => None,
+        };
+        if self.state.mirror == mirror {
+            return;
+        }
+        self.state.mirror = mirror;
+        self.refresh();
+    }
+
     pub fn theme(&self) -> Theme {
         let w = self.pane_w();
         if self.state.dark {

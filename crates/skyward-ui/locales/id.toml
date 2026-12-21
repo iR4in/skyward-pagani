@@ -582,6 +582,7 @@ install_module = "Geser untuk instal"
 
 [page]
 file_server = "Server berkas"
+mirror = "Cermin"
 home = "Beranda"
 wlan = "Wi-Fi"
 decrypt = "Dekripsi"

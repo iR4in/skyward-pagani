@@ -582,6 +582,7 @@ install_module = "スライドしてインストール"
 
 [page]
 file_server = "ファイルサーバー"
+mirror = "ミラー"
 home = "ホーム"
 wlan = "Wi-Fi"
 decrypt = "復号"

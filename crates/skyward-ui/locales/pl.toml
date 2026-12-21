@@ -597,6 +597,7 @@ install_module = "Przesuń, aby zainstalować"
 
 [page]
 file_server = "Serwer plików"
+mirror = "Lustro"
 home = "Ekran główny"
 wlan = "Wi-Fi"
 decrypt = "Odszyfrowanie"

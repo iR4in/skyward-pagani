@@ -597,6 +597,7 @@ install_module = "Проведіть, щоб установити"
 
 [page]
 file_server = "Файловий сервер"
+mirror = "Дзеркало"
 home = "Головна"
 wlan = "Wi-Fi"
 decrypt = "Розшифрування"

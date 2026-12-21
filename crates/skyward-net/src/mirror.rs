@@ -1,0 +1,596 @@
+//! The recovery's pages mirrored into a computer's browser: an HTTP server
+//! that hands out the last frame the panel showed as a PNG, and takes back
+//! the clicks and keys typed on the page it serves.
+//!
+//! Nothing is handed out and nothing acts without the token the server was
+//! started with: the recovery's own controls are behind this page, and the
+//! network it is reached over is one the phone joined with others on it.
+//! The token goes into the URL the advanced page shows, and every request
+//! carries it back.
+//!
+//! A picture is made only while a browser waits for one: drawing a whole
+//! screen as a PNG takes long, so the pages are told to draw one through
+//! [`Server::wanted`] alone, and nothing at all is done while nobody looks.
+
+use anyhow::{Context, Result};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// How long a browser waits for the next picture before it is told the
+/// pages have not drawn one.
+const FRAME_WAIT: Duration = Duration::from_secs(5);
+
+/// How long after its last request a browser is still taken to be looking,
+/// which keeps the phone awake.
+const WATCHING: Duration = Duration::from_secs(5);
+
+/// The longest body a request may carry; nothing reads one, it is only
+/// taken off the connection so that the browser is not left writing.
+const BODY_MAX: usize = 8192;
+
+/// A button of the page, as the phone's own keys are named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Back,
+    Power,
+    VolumeUp,
+    VolumeDown,
+}
+
+/// What a finger on the picture does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Down,
+    Move,
+    Up,
+}
+
+/// What a browser asked the pages to do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Input {
+    /// A finger at `(x, y)`, in the screen's own pixels.
+    Touch { phase: Phase, x: f32, y: f32 },
+    Button(Button),
+}
+
+/// A token for one run: eight small letters, taken from the kernel's random
+/// source, to be typed into a browser by hand.
+pub fn token() -> String {
+    let mut bytes = [0u8; 4];
+    if File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
+        // A phone whose random source is not there falls back on the clock,
+        // which is another run's by the time it is asked again.
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() ^ d.as_secs() as u32).unwrap_or(0);
+        bytes = nanos.to_le_bytes();
+    }
+    hex::encode(bytes)
+}
+
+/// A server running on `port` up, taking requests that carry `token`.
+pub struct Server {
+    port: u16,
+    stop: Arc<AtomicBool>,
+    shared: Arc<Shared>,
+    /// Readable while a browser asked for something, drained by
+    /// [`Server::take`] wherever the loop is woken by it.
+    wake: UnixStream,
+}
+
+impl Server {
+    /// Take the first free port from `port` up, and listen on it.
+    pub fn start(token: impl Into<String>, port: u16) -> Result<Server> {
+        let mut chosen = None;
+        for port in port..port.saturating_add(16) {
+            match TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)) {
+                Ok(listener) => {
+                    chosen = Some(listener);
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+                Err(e) => return Err(e).with_context(|| format!("listen on port {port}")),
+            }
+        }
+        let listener = chosen.context("no free port to listen on")?;
+        let port = listener.local_addr()?.port();
+        let (wake, waker) = UnixStream::pair().context("open the mirror's wake channel")?;
+        wake.set_nonblocking(true).context("make the mirror's wake channel not block")?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Shared {
+            token: token.into(),
+            frame: Mutex::new(Shot::default()),
+            shown: Condvar::new(),
+            input: Mutex::new(Vec::new()),
+            waiting: AtomicUsize::new(0),
+            heard: Mutex::new(None),
+            waker: Mutex::new(waker),
+        });
+        {
+            let (stop, shared) = (stop.clone(), shared.clone());
+            let listener = listener.try_clone().context("clone the listener")?;
+            thread::Builder::new()
+                .name("mirror".into())
+                .spawn(move || accept_loop(listener, shared, stop))
+                .context("start the mirror thread")?;
+        }
+        Ok(Server { port, stop, shared, wake })
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// The token every request is held to.
+    pub fn token(&self) -> &str {
+        &self.shared.token
+    }
+
+    /// Readable while a browser asked for something, so that the loop
+    /// answers it at once rather than when the next of its own wakes come.
+    pub fn fd(&self) -> RawFd {
+        self.wake.as_raw_fd()
+    }
+
+    /// What browsers asked the pages to do since the last call, in the
+    /// order they asked.
+    pub fn take(&self) -> Vec<Input> {
+        let mut buf = [0u8; 64];
+        // Emptied before the queue is read: a byte written after this stays
+        // for the next wait, and one emptied here was written after its
+        // input was queued.
+        let mut wake = &self.wake;
+        while wake.read(&mut buf).is_ok() {}
+        std::mem::take(&mut lock(&self.shared.input))
+    }
+
+    /// Whether a browser waits for a picture now.
+    pub fn wanted(&self) -> bool {
+        self.shared.waiting.load(Ordering::Acquire) > 0
+    }
+
+    /// Whether a picture was handed out yet.
+    pub fn has_frame(&self) -> bool {
+        lock(&self.shared.frame).png.is_some()
+    }
+
+    /// Hand the browsers waiting for a picture the one already handed out,
+    /// or `png` where the pages have been drawn again since.
+    pub fn show(&self, png: Option<Vec<u8>>) {
+        let mut shot = lock(&self.shared.frame);
+        if let Some(png) = png {
+            shot.png = Some(png);
+        }
+        shot.seq += 1;
+        drop(shot);
+        self.shared.shown.notify_all();
+    }
+
+    /// Whether a browser was heard from lately: the phone is kept awake
+    /// while it is looked at, as it is kept awake by a computer on its USB
+    /// port.
+    pub fn watching(&self) -> bool {
+        lock(&self.shared.heard).is_some_and(|at| at.elapsed() < WATCHING)
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        // A connection of its own wakes the accept loop, which then sees
+        // the flag and ends.
+        let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// What the browsers take, as the server and its connections share it.
+struct Shared {
+    token: String,
+    /// The picture last handed out, and how many were handed out.
+    frame: Mutex<Shot>,
+    /// Notified when a picture is handed out.
+    shown: Condvar,
+    /// What browsers asked the pages to do, in the order they asked.
+    input: Mutex<Vec<Input>>,
+    /// How many browsers wait for a picture now.
+    waiting: AtomicUsize,
+    /// When a browser last asked for anything.
+    heard: Mutex<Option<Instant>>,
+    /// The end of the wake channel the connections write to.
+    waker: Mutex<UnixStream>,
+}
+
+impl Shared {
+    /// Have the loop waiting on [`Server::fd`] come at once.
+    fn wake(&self) {
+        let mut waker = lock(&self.waker);
+        let _ = waker.write(&[1u8]);
+    }
+}
+
+#[derive(Default)]
+struct Shot {
+    png: Option<Vec<u8>>,
+    seq: u64,
+}
+
+/// A lock whose holder panicked, taken as it was left: what it guards is
+/// one request's worth of state, and a panic in one browser's connection
+/// leaves nothing half written in it.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    for stream in listener.incoming() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let Ok(stream) = stream else { continue };
+        let shared = shared.clone();
+        thread::Builder::new()
+            .name("mirror-conn".into())
+            .spawn(move || {
+                let _ = serve(stream, &shared);
+            })
+            .ok();
+    }
+}
+
+/// One request, answered and the connection let go: the page asks for the
+/// next picture on a connection of its own anyway.
+fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
+    *lock(&shared.heard) = Some(Instant::now());
+    let head = read_head(&mut stream)?;
+    let Some((method, target, length)) = request_of(&head) else {
+        return send(&mut stream, "400 Bad Request", "text/plain; charset=utf-8", b"what?");
+    };
+    // Taken off the connection whether or not anything reads it, so that
+    // the browser is not left writing a body to a closed socket.
+    let mut body = vec![0u8; length.min(BODY_MAX)];
+    stream.read_exact(&mut body).ok();
+    match route(&method, &target, &shared.token) {
+        Route::Page => send(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE.as_bytes()),
+        Route::Frame => match wait_for_frame(shared) {
+            Some(png) => send(&mut stream, "200 OK", "image/png", &png),
+            None => send(&mut stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"the pages have not drawn one yet"),
+        },
+        Route::Act(input) => {
+            lock(&shared.input).push(input);
+            shared.wake();
+            send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
+        }
+        Route::Forbidden => send(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", b"the token is missing or wrong"),
+        Route::Elsewhere => send(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"nothing here"),
+    }
+}
+
+/// The next picture handed out: one drawn after the browser asked, or the
+/// one handed out before while the pages draw nothing new.
+fn wait_for_frame(shared: &Shared) -> Option<Vec<u8>> {
+    let mut shot = lock(&shared.frame);
+    let from = shot.seq;
+    shared.waiting.fetch_add(1, Ordering::AcqRel);
+    shared.wake();
+    let until = Instant::now() + FRAME_WAIT;
+    while shot.seq == from {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        let (held, _) = shared.shown.wait_timeout(shot, left).unwrap_or_else(|e| e.into_inner());
+        shot = held;
+    }
+    shared.waiting.fetch_sub(1, Ordering::AcqRel);
+    shot.png.clone()
+}
+
+/// The head of a request, as it comes: every byte up to the empty line that
+/// ends it, and nothing after.
+fn read_head(stream: &mut TcpStream) -> Result<String> {
+    let mut head: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() <= BODY_MAX {
+        let n = stream.read(&mut buf).context("read a request")?;
+        if n == 0 {
+            break;
+        }
+        head.extend_from_slice(&buf[..n]);
+    }
+    Ok(String::from_utf8_lossy(&head).into_owned())
+}
+
+/// A request's method and target, and how long the body after its head is,
+/// as the head it sent says.
+fn request_of(head: &str) -> Option<(String, String, usize)> {
+    let mut lines = head.lines();
+    let mut start = lines.next()?.split(' ');
+    let method = start.next()?.to_string();
+    let target = start.next()?.to_string();
+    let mut length = 0;
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    Some((method, target, length))
+}
+
+/// What a request asks for, once its token has been looked at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Route {
+    /// The page a browser shows.
+    Page,
+    /// The last frame, as a PNG.
+    Frame,
+    /// A touch or a button for the pages to act on.
+    Act(Input),
+    /// A request without the token, or with another.
+    Forbidden,
+    /// Nothing this server answers.
+    Elsewhere,
+}
+
+fn route(method: &str, target: &str, token: &str) -> Route {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    // The token is looked at before the path is: what lies behind a path is
+    // no business of whoever did not come with one.
+    if value_of(query, "k") != Some(token) {
+        return Route::Forbidden;
+    }
+    match (method, path) {
+        ("GET", "/") => Route::Page,
+        ("GET", "/frame.png") => Route::Frame,
+        ("POST", "/touch") => touch_of(query).map_or(Route::Elsewhere, Route::Act),
+        ("POST", "/key") => key_of(query).map_or(Route::Elsewhere, Route::Act),
+        _ => Route::Elsewhere,
+    }
+}
+
+/// The value a name has in a query, as the page writes it.
+fn value_of<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == name).then_some(value)
+    })
+}
+
+/// A finger's place on the screen, as the page sends it.
+fn touch_of(query: &str) -> Option<Input> {
+    let phase = match value_of(query, "a")? {
+        "down" => Phase::Down,
+        "move" => Phase::Move,
+        "up" => Phase::Up,
+        _ => return None,
+    };
+    let at = |name| value_of(query, name)?.parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0);
+    Some(Input::Touch { phase, x: at("x")?, y: at("y")? })
+}
+
+/// A button of the page, as the page names it.
+fn key_of(query: &str) -> Option<Input> {
+    let button = match value_of(query, "b")? {
+        "back" => Button::Back,
+        "power" => Button::Power,
+        "volup" => Button::VolumeUp,
+        "voldown" => Button::VolumeDown,
+        _ => return None,
+    };
+    Some(Input::Button(button))
+}
+
+fn send(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) -> Result<()> {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()?;
+    Ok(())
+}
+
+/// The page a browser shows: the picture, asked for again and again while
+/// it is looked at, and the clicks and buttons sent back. The picture is
+/// the screen itself, one pixel of it for one pixel of the screen, so a
+/// point on the picture is a point on the screen.
+const PAGE: &str = r#"<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skyward</title>
+<style>
+body{margin:0;background:#111;color:#ddd;font:14px sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px}
+#f{max-height:78vh;width:auto;touch-action:none;user-select:none;cursor:crosshair;background:#000;min-width:120px;min-height:200px}
+button{font:inherit;padding:6px 14px;margin:0 4px}
+</style>
+<img id="f" alt="">
+<div>
+<button id="back">&#9664; Back</button>
+<button id="power">&#9211; Power</button>
+<button id="voldown">Vol &#8722;</button>
+<button id="volup">Vol +</button>
+</div>
+<div id="s">waiting for the phone</div>
+<script>
+const k = new URLSearchParams(location.search).get('k');
+const f = document.getElementById('f');
+const s = document.getElementById('s');
+// One picture is asked for after the one before it has come, so the phone
+// is only ever drawing for a browser that is looking at it.
+function look() {
+  const next = new Image();
+  next.onload = () => { f.src = next.src; s.textContent = ''; setTimeout(look, 20); };
+  next.onerror = () => { s.textContent = 'the phone is not answering'; setTimeout(look, 500); };
+  next.src = '/frame.png?k=' + k + '&t=' + Date.now();
+}
+function point(e) {
+  const r = f.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) * f.naturalWidth / r.width),
+          Math.round((e.clientY - r.top) * f.naturalHeight / r.height)];
+}
+function touch(a, x, y) {
+  return fetch('/touch?k=' + k + '&a=' + a + '&x=' + x + '&y=' + y, {method: 'POST'});
+}
+let down = false;
+f.addEventListener('pointerdown', e => { f.setPointerCapture(e.pointerId); down = true; touch('down', ...point(e)); e.preventDefault(); });
+f.addEventListener('pointermove', e => { if (down) touch('move', ...point(e)); });
+f.addEventListener('pointerup', e => { if (down) { down = false; touch('up', ...point(e)); } });
+f.addEventListener('pointercancel', e => { if (down) { down = false; touch('up', ...point(e)); } });
+f.draggable = false;
+for (const b of ['back', 'power', 'voldown', 'volup']) {
+  document.getElementById(b).onclick = () => fetch('/key?k=' + k + '&b=' + b, {method: 'POST'});
+}
+look();
+</script>
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A browser's side of one request: what it writes, and what it reads.
+    fn ask(port: u16, request: &str) -> String {
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_request_carries_its_method_target_and_body_length() {
+        let head = "POST /touch?k=abc HTTP/1.1\r\nHost: x\r\nContent-Length: 12\r\n\r\n";
+        assert_eq!(request_of(head), Some(("POST".into(), "/touch?k=abc".into(), 12)));
+        assert_eq!(request_of("nonsense"), None);
+    }
+
+    #[test]
+    fn a_request_without_the_token_is_turned_away() {
+        assert_eq!(route("GET", "/", "abcd1234"), Route::Forbidden);
+        assert_eq!(route("GET", "/?k=wrong123", "abcd1234"), Route::Forbidden);
+        assert_eq!(route("GET", "/frame.png", "abcd1234"), Route::Forbidden);
+        assert_eq!(route("POST", "/touch?k=wrong&a=down&x=1&y=2", "abcd1234"), Route::Forbidden);
+        // A path nobody asked for is not told apart from one that is there
+        // without the token.
+        assert_eq!(route("GET", "/nope", "abcd1234"), Route::Forbidden);
+    }
+
+    #[test]
+    fn the_page_the_frame_and_what_is_clicked_are_told_apart() {
+        let t = "abcd1234";
+        assert_eq!(route("GET", "/?k=abcd1234", t), Route::Page);
+        assert_eq!(route("GET", "/frame.png?k=abcd1234", t), Route::Frame);
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=down&x=10&y=20.5", t), Route::Act(Input::Touch { phase: Phase::Down, x: 10.0, y: 20.5 }));
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=up&x=0&y=0", t), Route::Act(Input::Touch { phase: Phase::Up, x: 0.0, y: 0.0 }));
+        assert_eq!(route("POST", "/key?k=abcd1234&b=back", t), Route::Act(Input::Button(Button::Back)));
+        assert_eq!(route("POST", "/key?k=abcd1234&b=voldown", t), Route::Act(Input::Button(Button::VolumeDown)));
+        assert_eq!(route("GET", "/other?k=abcd1234", t), Route::Elsewhere);
+        assert_eq!(route("GET", "/touch?k=abcd1234&a=down&x=1&y=2", t), Route::Elsewhere, "a click arrives as a POST");
+    }
+
+    #[test]
+    fn a_click_off_the_screen_or_named_wrong_is_nothing() {
+        let t = "abcd1234";
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=down&x=-1&y=2", t), Route::Elsewhere);
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=tap&x=1&y=2", t), Route::Elsewhere);
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=down&y=2", t), Route::Elsewhere);
+        assert_eq!(route("POST", "/touch?k=abcd1234&a=down&x=lots&y=2", t), Route::Elsewhere);
+        assert_eq!(route("POST", "/key?k=abcd1234&b=menu", t), Route::Elsewhere);
+    }
+
+    #[test]
+    fn a_token_is_eight_letters_of_a_run() {
+        let (one, other) = (token(), token());
+        assert_eq!(one.len(), 8, "{one}");
+        assert!(one.chars().all(|c| c.is_ascii_hexdigit()), "{one}");
+        assert_ne!(one, other);
+    }
+
+    #[test]
+    fn a_browser_fetches_the_page_a_picture_and_sends_a_click() {
+        let server = Server::start("abcd1234", 0).expect("the server starts");
+        let port = server.port();
+
+        let page = ask(port, "GET /?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(page.starts_with("HTTP/1.1 200 OK"), "{page}");
+        assert!(page.contains("<img id=\"f\""), "{page}");
+        assert!(page.contains("/frame.png?k="), "{page}");
+
+        let away = ask(port, "GET /frame.png HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(away.starts_with("HTTP/1.1 403 Forbidden"), "{away}");
+
+        let clicked = ask(port, "POST /touch?k=abcd1234&a=down&x=100&y=200 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
+        assert!(clicked.starts_with("HTTP/1.1 204"), "{clicked}");
+        assert_eq!(server.take(), vec![Input::Touch { phase: Phase::Down, x: 100.0, y: 200.0 }]);
+        assert!(server.take().is_empty(), "a click is taken once");
+
+        let keyed = ask(port, "POST /key?k=abcd1234&b=power HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(keyed.starts_with("HTTP/1.1 204"), "{keyed}");
+        assert_eq!(server.take(), vec![Input::Button(Button::Power)]);
+
+        let nothing = ask(port, "GET /nope?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(nothing.starts_with("HTTP/1.1 404"), "{nothing}");
+        server.stop();
+    }
+
+    #[test]
+    fn a_picture_is_handed_out_only_while_it_is_waited_for() {
+        let server = Arc::new(Server::start("abcd1234", 0).expect("the server starts"));
+        assert!(!server.wanted(), "nobody is looking");
+
+        let asking = {
+            let server = server.clone();
+            thread::spawn(move || ask(server.port(), "GET /frame.png?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n"))
+        };
+        // The pages draw one only once a browser waits for it.
+        let until = Instant::now() + Duration::from_secs(5);
+        while !server.wanted() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(server.wanted(), "a browser waits for a picture");
+        assert!(!server.has_frame());
+        server.show(Some(b"not really a png".to_vec()));
+        let answer = asking.join().unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+        assert!(answer.contains("Content-Type: image/png"), "{answer}");
+        assert!(answer.ends_with("not really a png"), "{answer}");
+
+        // And one asking again while the pages draw nothing new gets the
+        // same picture, handed out again as it stands.
+        assert!(server.has_frame());
+        let again = {
+            let server = server.clone();
+            thread::spawn(move || ask(server.port(), "GET /frame.png?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n"))
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        while !server.wanted() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+        server.show(None);
+        let again = again.join().unwrap();
+        assert!(again.ends_with("not really a png"), "{again}");
+        server.stop();
+    }
+
+    #[test]
+    fn a_browser_hearing_nothing_lets_the_phone_rest() {
+        let server = Server::start("abcd1234", 0).expect("the server starts");
+        assert!(!server.watching(), "nobody was heard from yet");
+        ask(server.port(), "GET /?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(server.watching());
+        server.stop();
+    }
+}

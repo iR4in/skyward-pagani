@@ -674,6 +674,7 @@ install_module = "Slide to install"
 # titles.
 [page]
 file_server = "File server"
+mirror = "Mirror"
 home = "Home"
 wlan = "Wi-Fi"
 decrypt = "Decrypt"
