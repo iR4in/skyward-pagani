@@ -123,13 +123,19 @@ impl Backlight {
         Ok(Backlight { path: dir.join("brightness"), top, level })
     }
 
-    /// Light the panel at `level` of its normal maximum, or turn it off
-    /// with `None`. The file is written only when the raw level changes.
+    /// Light the panel at `level` of its normal maximum, or darken it with
+    /// `None`. The file is written only when the raw level changes.
+    ///
+    /// Darkened is the lowest level the panel takes rather than 0: writing 0
+    /// makes the 13T's panel flash white for a moment first. With the frame
+    /// black nothing lights the panel anyway.
     fn show(&mut self, level: Option<f32>) -> Result<()> {
-        let raw = level.map_or(0, |v| ((v.clamp(0.0, 1.0) * self.top as f32).round() as u32).max(1));
+        let raw = level.map_or(1, |v| ((v.clamp(0.0, 1.0) * self.top as f32).round() as u32).max(1));
         if raw != self.level {
             fs::write(&self.path, raw.to_string()).with_context(|| format!("write {}", self.path.display()))?;
-            eprintln!("backlight {raw}");
+            if raw == 1 {
+                let _ = skyward_sys::kmsg("the panel's backlight is at its lowest level");
+            }
             self.level = raw;
         }
         Ok(())
@@ -2133,7 +2139,7 @@ impl<'a> Pages<'a> {
         // with what it should show now, never with what it showed when it
         // went off.
         if let Some(backlight) = &mut self.backlight {
-            if backlight.level == 0 && panel.is_some() {
+            if backlight.level <= 1 && panel.is_some() {
                 self.surface.settle()?;
             }
             backlight.show(panel)?;
