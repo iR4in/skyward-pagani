@@ -67,6 +67,12 @@
 `flatten/lib/modules`，在就照旧、不在就用分区自己的 `lib/modules`（`source_dir_at(root, …)` 可测，
 两个布局都有单测）。
 
+再一处：`skyward-modules` 解依赖时只在「请求的那个模块所在目录」里找依赖，可这台机的
+`/vendor_dlkm/lib/modules/modules.dep` 把 `rfkill.ko` 写成 `/system/lib/modules/rfkill.ko`
+（安装系统里的路径），文件其实在 `system_dlkm` 那块盘里 → 报 `rfkill.ko is listed in
+/vendor_dlkm/lib/modules/modules.dep but missing`。改成：依赖去**所有**已配置的模块目录里找
+（`resolve(dirs, names)` 纯函数可测，两个新单测），`modules.dep` 里的名字只用于查依赖关系。
+
 ### 4. CI
 
 `.github/workflows/build.yml` 只构建 `pagani`：解压 `stock/pagani` + 校验 → `skyward-pack recovery`
@@ -107,7 +113,7 @@
 
 ## 验证
 
-- `cargo test --locked --workspace`：**1247 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
+- `cargo test --locked --workspace`：**1249 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
   （CI 还会跑 aarch64 的 `cargo ndk clippy` 与整机二进制构建）
 - `skyward-preview --lang zh-CN`：**363 张**页面渲染，exit 0、无溢出告警
 - 解包 CI 产物核对：`init.rc` 里 `phoenix_recovery` 只剩注释、原厂二进制还在、`skyward/device.toml`

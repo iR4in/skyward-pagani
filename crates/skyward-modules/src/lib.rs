@@ -30,28 +30,62 @@ pub fn source_dir_at(root: &Path, source: &str) -> Result<PathBuf> {
     })
 }
 
-/// Load `names` (module names without `.ko`) with their dependencies. Each
-/// comes from the first of `dirs` that holds it, and its dependencies from
-/// that directory's modules.dep; a module the kernel already has counts as
-/// loaded. Returns the files loaded, dependencies first.
+/// Load `names` (module names without `.ko`) with their dependencies, each
+/// from the first of `dirs` that holds it. A module the kernel already has
+/// counts as loaded. Returns the files loaded, dependencies first.
 pub fn load(dirs: &[PathBuf], names: &[String]) -> Result<Vec<PathBuf>> {
     let mut loaded = Vec::new();
-    for name in names {
-        let file = format!("{name}.ko");
-        let dir = dirs
-            .iter()
-            .find(|d| d.join(&file).is_file())
-            .ok_or_else(|| anyhow!("{file} is in none of {dirs:?}"))?;
-        let graph = parse_dep(dir)?;
-        for m in graph.load_order(std::slice::from_ref(&file)) {
-            let path = graph
-                .resolve_path(&m)
-                .ok_or_else(|| anyhow!("{m} is listed in {}/modules.dep but missing", dir.display()))?;
-            insmod(&path, "")?;
-            loaded.push(path);
-        }
+    for path in resolve(dirs, names)? {
+        insmod(&path, "")?;
+        loaded.push(path);
     }
     Ok(loaded)
+}
+
+/// The files [`load`] loads, in the order it loads them: the modules and
+/// their dependencies, dependencies first.
+///
+/// A dependency is looked for in every directory, not only the one the
+/// module asking for it came from: a `modules.dep` names its modules by the
+/// path the installed system mounts them at, which puts modules of
+/// system_dlkm under `/system/lib/modules/` there — the 13T's vendor_dlkm
+/// does that for `rfkill.ko`, which this recovery has in system_dlkm's own
+/// folder.
+pub fn resolve(dirs: &[PathBuf], names: &[String]) -> Result<Vec<PathBuf>> {
+    // Whichever directory's modules.dep names a module first tells what it
+    // depends on; the module itself may be in another one.
+    let mut deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for dir in dirs {
+        if !dir.join("modules.dep").is_file() {
+            continue;
+        }
+        for (module, needs) in parse_dep(dir)?.deps {
+            deps.entry(module).or_insert(needs);
+        }
+    }
+    let graph = ModuleGraph { base: PathBuf::new(), deps };
+    let mut paths = Vec::new();
+    for name in names {
+        let file = format!("{name}.ko");
+        if locate(dirs, &file).is_none() {
+            bail!("{file} is in none of {dirs:?}");
+        }
+        for m in graph.load_order(std::slice::from_ref(&file)) {
+            let path = locate(dirs, &m)
+                .ok_or_else(|| anyhow!("{m} is listed in modules.dep but missing from all of {dirs:?}"))?;
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
+/// The file `module` in the first of `dirs` that holds it, at its top or
+/// under a subfolder, as some builds keep them.
+fn locate(dirs: &[PathBuf], module: &str) -> Option<PathBuf> {
+    dirs.iter().find_map(|dir| {
+        let direct = dir.join(module);
+        if direct.exists() { Some(direct) } else { find_file(dir, module) }
+    })
 }
 
 /// A `modules.dep` graph: each module file mapped to the module files it
@@ -241,5 +275,51 @@ mod source_dir_tests {
         assert_eq!(source_dir_at(root.path(), "vendor").unwrap(), root.path().join("vendor/lib/modules"));
         let err = source_dir_at(root.path(), "system").unwrap_err().to_string();
         assert!(err.contains("unknown module source"), "{err}");
+    }
+}
+
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::*;
+
+    fn phone(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in files {
+            let path = dir.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_dependency_in_another_source_is_still_loaded_before_its_requester() {
+        // As the 13T's vendor_dlkm names rfkill: an absolute path in the
+        // installed system's terms, while the recovery keeps the file in
+        // system_dlkm's folder.
+        let root = phone(&[
+            ("vendor_dlkm/lib/modules/modules.dep", "/vendor/lib/modules/cfg80211.ko: /system/lib/modules/rfkill.ko\n/vendor/lib/modules/qca_cld3_peach_v2.ko: /vendor/lib/modules/cfg80211.ko\n"),
+            ("vendor_dlkm/lib/modules/cfg80211.ko", ""),
+            ("vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko", ""),
+            ("system_dlkm/lib/modules/rfkill.ko", ""),
+        ]);
+        let dirs: Vec<PathBuf> = ["vendor_dlkm/lib/modules", "system_dlkm/lib/modules"]
+            .iter()
+            .map(|rel| root.path().join(rel))
+            .collect();
+        let order = resolve(&dirs, &["qca_cld3_peach_v2".into()]).unwrap();
+        let names: Vec<&str> = order.iter().map(|p| p.file_name().unwrap().to_str().unwrap()).collect();
+        assert_eq!(names, ["rfkill.ko", "cfg80211.ko", "qca_cld3_peach_v2.ko"], "dependencies first, from whichever source holds them");
+    }
+
+    #[test]
+    fn a_module_in_no_source_and_a_dependency_in_none_are_named() {
+        let root = phone(&[("vendor_dlkm/lib/modules/modules.dep", "a.ko: gone.ko\n"), ("vendor_dlkm/lib/modules/a.ko", "")]);
+        let dirs = vec![root.path().join("vendor_dlkm/lib/modules")];
+        let err = resolve(&dirs, &["missing".into()]).unwrap_err().to_string();
+        assert!(err.contains("missing.ko is in none of"), "{err}");
+        let err = resolve(&dirs, &["a".into()]).unwrap_err().to_string();
+        assert!(err.contains("gone.ko is listed in modules.dep but missing"), "{err}");
     }
 }
