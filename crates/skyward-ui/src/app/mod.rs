@@ -448,6 +448,10 @@ pub enum Action {
     Remember,
     /// Take the kept screen lock away from the settings, where one is.
     ForgetKept,
+    /// Save the settings the pages show as a file in internal storage.
+    SaveSettings,
+    /// Read the settings saved last in internal storage back into the pages.
+    RestoreSettings,
     /// Open the page of the filesystem page's partition at this place.
     OpenFilesystem(usize),
     /// Choose what to do to the partition that page shows.
@@ -719,6 +723,13 @@ pub enum Effect {
     /// folder of their own in internal storage or the temporary folder,
     /// saying where with [`App::report`].
     ExportLogs { logs: Vec<Log>, storage: bool },
+    /// Save the settings the pages show as a file of their own in the
+    /// Skyward folder of internal storage, saying where with
+    /// [`App::report`].
+    SaveSettings,
+    /// Read the settings saved last in that folder back into the pages, or
+    /// say why they were not with [`App::report`].
+    RestoreSettings,
     /// Look which of the logs that are not always there the phone has
     /// now, telling with [`App::set_log_sources`].
     ReadLogSources,

@@ -665,6 +665,13 @@ forget_lock = "Hapus kata sandi tersimpan"
 forget_lock_note = "Saat menyala berikutnya kata sandi diminta lagi."
 lock_deleted = "Kata sandi tersimpan sudah dihapus"
 no_lock = "Tidak ada kata sandi tersimpan"
+backup = "Pencadangan setelan"
+save_settings = "Simpan setelan"
+restore_settings = "Pulihkan setelan"
+saved = "Setelan disimpan ke {file}"
+save_failed = "Tidak dapat menyimpan setelan: {why}"
+restored = "Setelan dipulihkan"
+restore_failed = "Tidak dapat memulihkan setelan: {why}"
 
 [reboot]
 to = "Mulai ulang ke"

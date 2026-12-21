@@ -437,7 +437,16 @@ pub fn settings(cx: &Ctx) -> Frame {
     if let Some(r) = vibration.below {
         out.push(Hit { rect: r, action: Action::Toggle(Switch::Vibrate) });
     }
-    y = widgets::section(&mut c, t, f, vibration.bottom, l.pick(texts::settings::GENERAL));
+    y = widgets::section(&mut c, t, f, vibration.bottom, l.pick(texts::settings::BACKUP));
+    // The settings go out as a file of their own in internal storage and
+    // come back from the last one saved there, for a phone set up again
+    // without setting every page up again.
+    let backup = widgets::list(&mut c, t, f, y, &[
+        Row::new(l.pick(texts::settings::SAVE_SETTINGS)).icon(BLUE, Icon::Backup).trail(Trail::None),
+        Row::new(l.pick(texts::settings::RESTORE_SETTINGS)).icon(ORANGE, Icon::Restore).trail(Trail::None),
+    ]);
+    out.extend(hits(&backup.rows, &[Action::SaveSettings, Action::RestoreSettings]));
+    y = widgets::section(&mut c, t, f, backup.bottom, l.pick(texts::settings::GENERAL));
     let general = widgets::list(&mut c, t, f, y, &[
         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),

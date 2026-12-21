@@ -45,7 +45,7 @@ use skyward_ui::app::{
     Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE, VIRTUAL_SD,
 };
 use skyward_ui::fmt::TimeZone;
-use skyward_ui::settings::{Keeper, Kept};
+use skyward_ui::settings::{Keeper, Kept, Settings};
 use skyward_ui::surface::kms::KmsSurface;
 use skyward_ui::{Canvas, Fonts, Lang, Surface};
 use skyward_vab::{Merge, Standing};
@@ -78,6 +78,9 @@ const REST: Duration = Duration::from_secs(5);
 /// own folder, and where in internal storage the others do.
 const TMP_LOGS: &str = "/skyward/run/logs";
 const STORAGE_LOGS: &str = "Skyward/logs";
+/// Where in internal storage the settings the page saves go: a file each,
+/// named by when they were saved, kept as the settings file is kept.
+const STORAGE_SETTINGS: &str = "Skyward/settings";
 
 /// The folder of internal storage the system saves its own screenshots in,
 /// which the gallery shows as its screenshots, and where in the recovery
@@ -472,6 +475,39 @@ fn export_logs(logs: &[Log], device: &str, into: &Path, zone: &TimeZone) -> Resu
         }
     }
     Ok(folder)
+}
+
+/// Save `settings` as a file of their own in `into`, named by when they
+/// were saved, so a save never writes over one made before: the settings
+/// file as the recovery keeps it, for a restore and for a phone set up
+/// again. Gives the file.
+fn save_settings(settings: &Settings, into: &Path, zone: &TimeZone) -> Result<PathBuf> {
+    let there = into.ancestors().find(|p| p.exists()).context("the root is always there")?;
+    let ownership = ownership(there)?;
+    skyward_files::make_folders(into, ownership)?;
+    let path = into.join(skyward_ui::settings::saved_name(unix_now()?, zone));
+    let mut file = skyward_files::make_file(&path, ownership)?;
+    file.write_all(settings.text().as_bytes()).with_context(|| format!("write {}", path.display()))?;
+    file.sync_all().with_context(|| format!("write {}", path.display()))?;
+    Ok(path)
+}
+
+/// What the settings saved last in `into` hold, as [`save_settings`] writes
+/// them; none while nothing is saved there.
+fn saved_settings(into: &Path) -> Result<String> {
+    let names: Vec<String> = match fs::read_dir(into) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect::<std::io::Result<_>>()
+            .with_context(|| format!("read {}", into.display()))?,
+        // Nothing saved yet is no folder at all, which is none to read from
+        // rather than one that could not be.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e).with_context(|| format!("read {}", into.display())),
+    };
+    let newest = skyward_ui::settings::newest(&names).with_context(|| format!("no settings saved in {}", into.display()))?;
+    let path = into.join(newest);
+    fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))
 }
 
 /// Save `frame`, what the panel shows, as a picture named for when it was
@@ -3300,6 +3336,29 @@ impl Pages<'_> {
                 match export_logs(&logs, &device, &into, self.app.state.zone()) {
                     Ok(folder) => self.app.report(&skyward_ui::fmt::exported(self.app.state.lang, &folder.display().to_string()), now),
                     Err(e) => self.app.report(&skyward_ui::fmt::export_failed(self.app.state.lang, &format!("{e:#}")), now),
+                }
+            }
+            // Settings that cannot be saved or read back are the page's to
+            // report; the recovery carries on as it was.
+            Effect::SaveSettings => {
+                let into = Path::new(skyward_crypto::data::SDCARD).join(STORAGE_SETTINGS);
+                match save_settings(&self.app.settings(), &into, self.app.state.zone()) {
+                    Ok(file) => self.app.report(&skyward_ui::fmt::settings_saved(self.app.state.lang, &file.display().to_string()), now),
+                    Err(e) => self.app.report(&skyward_ui::fmt::settings_save_failed(self.app.state.lang, &format!("{e:#}")), now),
+                }
+            }
+            // What the settings saved hold comes into the pages as it is
+            // kept between starts, and the pages say so in the language it
+            // names, which may be another one than they spoke.
+            Effect::RestoreSettings => {
+                let into = Path::new(skyward_crypto::data::SDCARD).join(STORAGE_SETTINGS);
+                match saved_settings(&into).and_then(|text| Settings::read(&text)) {
+                    Ok(settings) => {
+                        settings.apply(&mut self.app.state);
+                        self.app.refresh();
+                        self.app.report(self.app.state.lang.pick(skyward_ui::fmt::SETTINGS_RESTORED), now);
+                    }
+                    Err(e) => self.app.report(&skyward_ui::fmt::settings_restore_failed(self.app.state.lang, &format!("{e:#}")), now),
                 }
             }
             // Logs that cannot be looked for are not offered, and the

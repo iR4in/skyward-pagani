@@ -675,6 +675,13 @@ forget_lock = "Elimina la password memorizzata"
 forget_lock_note = "Al prossimo avvio verrà chiesta di nuovo."
 lock_deleted = "La password memorizzata è stata eliminata"
 no_lock = "Nessuna password memorizzata"
+backup = "Backup delle impostazioni"
+save_settings = "Salva le impostazioni"
+restore_settings = "Ripristina le impostazioni"
+saved = "Impostazioni salvate in {file}"
+save_failed = "Impossibile salvare le impostazioni: {why}"
+restored = "Impostazioni ripristinate"
+restore_failed = "Impossibile ripristinare le impostazioni: {why}"
 
 [reboot]
 to = "Riavvia in"

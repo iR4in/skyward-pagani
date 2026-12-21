@@ -670,6 +670,13 @@ forget_lock = "Saklanan parolayı sil"
 forget_lock_note = "Sonraki açılışta ekran kilidi yeniden sorulur."
 lock_deleted = "Saklanan parola silindi"
 no_lock = "Saklanan parola yok"
+backup = "Ayarların yedeği"
+save_settings = "Ayarları kaydet"
+restore_settings = "Ayarları geri yükle"
+saved = "Ayarlar şuraya kaydedildi: {file}"
+save_failed = "Ayarlar kaydedilemedi: {why}"
+restored = "Ayarlar geri yüklendi"
+restore_failed = "Ayarlar geri yüklenemedi: {why}"
 
 [reboot]
 to = "Hedef"

@@ -652,6 +652,18 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_are_saved_and_read_back_once_internal_storage_is_open() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Settings, &f, &i);
+        assert!(tap(&mut app, &f, &i, Action::SaveSettings).is_empty(), "internal storage waits for the data partition");
+        app.tick(1000);
+        assert_eq!(app.deadline(1000), Some(TOAST_MS), "and says so");
+        app.data_waiting(None);
+        assert_eq!(tap(&mut app, &f, &i, Action::SaveSettings), vec![Effect::SaveSettings]);
+        assert_eq!(tap(&mut app, &f, &i, Action::RestoreSettings), vec![Effect::RestoreSettings]);
+    }
+
+    #[test]
     fn the_logs_page_offers_the_logs_the_phone_has_now() {
         let (f, i) = (fonts(), info());
         let mut app = opened(Screen::Advanced, &f, &i);

@@ -675,6 +675,13 @@ forget_lock = "Supprimer le mot de passe mémorisé"
 forget_lock_note = "Au prochain démarrage, il sera demandé à nouveau."
 lock_deleted = "Le mot de passe mémorisé est supprimé"
 no_lock = "Aucun mot de passe mémorisé"
+backup = "Sauvegarde des paramètres"
+save_settings = "Enregistrer les paramètres"
+restore_settings = "Restaurer les paramètres"
+saved = "Paramètres enregistrés dans {file}"
+save_failed = "Impossible d’enregistrer les paramètres\u00A0: {why}"
+restored = "Paramètres restaurés"
+restore_failed = "Impossible de restaurer les paramètres\u00A0: {why}"
 
 [reboot]
 to = "Redémarrer vers"

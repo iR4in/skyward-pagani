@@ -670,6 +670,13 @@ forget_lock = "Xoá mật khẩu đã lưu"
 forget_lock_note = "Lần khởi động tới sẽ hỏi lại mật khẩu."
 lock_deleted = "Đã xoá mật khẩu đã lưu"
 no_lock = "Không có mật khẩu đã lưu"
+backup = "Sao lưu cài đặt"
+save_settings = "Lưu cài đặt"
+restore_settings = "Khôi phục cài đặt"
+saved = "Đã lưu cài đặt vào {file}"
+save_failed = "Không lưu được cài đặt: {why}"
+restored = "Đã khôi phục cài đặt"
+restore_failed = "Không khôi phục được cài đặt: {why}"
 
 [reboot]
 to = "Khởi động lại vào"

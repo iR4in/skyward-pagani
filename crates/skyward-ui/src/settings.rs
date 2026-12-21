@@ -6,6 +6,7 @@
 //! name, so a later version that lists them otherwise reads them the same.
 
 use crate::app::{Place, State, SystemZone, SCREEN_OFF, TIME_ZONES};
+use crate::fmt::TimeZone;
 use crate::Lang;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -238,6 +239,20 @@ fn picked<const N: usize>(kept: &[String], all: &[&str; N]) -> [bool; N] {
     all.map(|name| kept.iter().any(|k| k == name))
 }
 
+/// The name the settings saved at `unix` in `zone` are kept under: the time
+/// they were saved, which sorts the files by it, and the suffix of the ones
+/// a restore reads; `20261021-133000.json`.
+pub fn saved_name(unix: i64, zone: &TimeZone) -> String {
+    format!("{}.json", crate::fmt::stamp(unix, zone))
+}
+
+/// Which of the `names` beside each other a restore reads back: the last
+/// saved, the time each was saved being its name. One that is not a
+/// settings file's is not one to read.
+pub fn newest(names: &[String]) -> Option<&str> {
+    names.iter().filter(|name| name.ends_with(".json")).max().map(String::as_str)
+}
+
 /// What a file the recovery keeps between starts held as it started: the
 /// settings, or the networks joined.
 #[derive(Debug, Clone, PartialEq)]
@@ -463,6 +478,36 @@ mod tests {
         assert_eq!(state.system_zone, None, "a zone the recovery carries no rules for");
         assert_eq!(state.backup, [true, false, false, false, false], "a part this version has not is left out");
         assert_eq!(state.logs, [false, true, true, true], "a log this version has not is not one to leave out");
+    }
+
+    #[test]
+    fn the_settings_saved_to_a_file_come_back_as_they_were() {
+        let state = State {
+            lang: Lang::En,
+            language_chosen: true,
+            dark: true,
+            brightness: 0.25,
+            vibration: 0.6,
+            time_zone: zone("Asia/Tokyo"),
+            backup_to: Place::VirtualSd,
+            logs_to: 1,
+            ..State::default()
+        };
+        let folder = std::env::temp_dir().join(format!("skyward-settings-saved-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let saved = saved_name(1_800_000_000, &TimeZone::UTC);
+        std::fs::write(folder.join(&saved), Settings::of(&state).text()).unwrap();
+        let names = ["notes.txt".to_string(), "20200101-000000.json".to_string(), saved.clone()];
+        let last = newest(&names).expect("the files saved");
+        assert_eq!(last, saved, "the one saved last, the time it was saved being its name");
+        let kept = Settings::read(&std::fs::read_to_string(folder.join(last)).unwrap()).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let mut back = State::default();
+        kept.apply(&mut back);
+        assert_eq!(Settings::of(&back), Settings::of(&state), "the file brings the state back");
+        assert_eq!((back.dark, back.brightness, back.backup_to, back.logs_to), (true, 0.25, Place::VirtualSd, 1));
+        assert_eq!(newest(&[]), None, "an empty folder holds nothing to restore");
+        assert_eq!(newest(&["notes.txt".to_string()]), None, "and neither does one without a settings file");
     }
 
     #[test]

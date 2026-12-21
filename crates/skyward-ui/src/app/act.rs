@@ -457,6 +457,13 @@ impl App {
                     return vec![Effect::ExportLogs { logs, storage }];
                 }
             }
+            // The saved settings live in internal storage, which the pages
+            // open once the data partition is decrypted: before then there
+            // is no folder to save into or to read from.
+            Action::SaveSettings if !self.state.data.storage_open() => self.say(l.pick(DECRYPT_FIRST), now),
+            Action::SaveSettings => return vec![Effect::SaveSettings],
+            Action::RestoreSettings if !self.state.data.storage_open() => self.say(l.pick(DECRYPT_FIRST), now),
+            Action::RestoreSettings => return vec![Effect::RestoreSettings],
             Action::PickSlot(slot) => {
                 self.state.next_slot = Some(slot);
                 self.refresh();

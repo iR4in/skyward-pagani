@@ -765,6 +765,16 @@ forget_lock_note = "The next start asks for the screen lock again."
 lock_deleted = "The kept password is gone"
 no_lock = "No password is kept"
 
+# The settings go out as a file of their own in internal storage, and come
+# back from the last one saved there, for a phone set up again.
+backup = "Settings backup"
+save_settings = "Save settings"
+restore_settings = "Restore settings"
+saved = "Settings saved to {file}"
+save_failed = "Couldn't save the settings: {why}"
+restored = "Settings restored"
+restore_failed = "Couldn't restore the settings: {why}"
+
 # Where the phone can restart to.
 [reboot]
 to = "Reboot to"

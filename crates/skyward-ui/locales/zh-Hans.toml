@@ -665,6 +665,13 @@ forget_lock = "删除记住的密码"
 forget_lock_note = "删除后下次启动需要重新输入锁屏密码。"
 lock_deleted = "已删除记住的密码"
 no_lock = "没有记住的密码"
+backup = "设置备份"
+save_settings = "保存设置"
+restore_settings = "恢复设置"
+saved = "设置已保存到 {file}"
+save_failed = "保存设置失败：{why}"
+restored = "设置已恢复"
+restore_failed = "恢复设置失败：{why}"
 
 [reboot]
 to = "重启到"
