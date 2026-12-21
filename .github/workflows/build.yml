@@ -24,6 +24,10 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # This fork builds for the 13T alone: the recovery is made on the stock
+  # partition read off that phone (stock/pagani), which OnePlus publishes no
+  # package for, rather than on one fetched for every device.
+  DEVICE: pagani
 
 jobs:
   # A release goes by its tag to whoever downloads it, and a build by the
@@ -94,15 +98,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: list
-        env:
-          DEVICE: ${{ inputs.device }}
         run: |
-          if [ -n "$DEVICE" ]; then
-            test -f "devices/$DEVICE.toml"
-            echo "devices=$(jq -nc --arg device "$DEVICE" '[$device]')" >> "$GITHUB_OUTPUT"
-          else
-            echo "devices=$(basename -s .toml devices/*.toml | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
-          fi
+          test -f "devices/$DEVICE.toml"
+          echo "devices=$(jq -nc --arg device "$DEVICE" '[$device]')" >> "$GITHUB_OUTPUT"
 
   recovery:
     name: Recovery for ${{ matrix.device }}
@@ -120,34 +118,24 @@ jobs:
           path: tools
       - name: Make the tools runnable
         run: chmod +x tools/skyward tools/skyward-pack
-      - name: Read the stock build the recovery is made on
-        id: stock
-        run: tools/skyward-pack stock --config "devices/${{ matrix.device }}.toml" >> "$GITHUB_OUTPUT"
-      - name: Restore the stock recovery
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: stock/recovery.img
-          key: stock-recovery-${{ steps.stock.outputs.recovery }}
-      # Only what the recovery partition takes is read of the package,
-      # which is several gigabytes in all.
-      - name: Take the recovery partition out of the stock package
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: tools/skyward-pack stock --config "devices/${{ matrix.device }}.toml" --out stock/recovery.img
-      - name: Check the stock recovery
-        env:
-          RECOVERY: ${{ steps.stock.outputs.recovery }}
-        run: echo "$RECOVERY  stock/recovery.img" | sha256sum --check
+      # The recovery partition of the build the phone runs, read off the
+      # phone and kept in stock/<device>: OnePlus publishes no full package
+      # at an address the packer reads.
+      - name: Unpack the stock recovery
+        working-directory: stock/${{ matrix.device }}
+        run: |
+          zstd -d -f recovery.img.zst -o recovery.img
+          sha256sum --check recovery.img.sha256
       - name: Pack the recovery
         id: pack
         env:
           DEVICE: ${{ matrix.device }}
-          STOCK: ${{ steps.stock.outputs.version }}
+          STOCK: "PKX110_16.0.3.502(CN01)"
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="${GITHUB_SHA::7}"; fi
           name="skyward-$version-$DEVICE-$STOCK"
           mkdir out
-          tools/skyward-pack recovery --stock stock/recovery.img --binary tools/skyward --system-init tools/system-init \
+          tools/skyward-pack recovery --stock "stock/$DEVICE/recovery.img" --binary tools/skyward --system-init tools/system-init \
             --config "devices/$DEVICE.toml" --font resources/fonts/MiSansVF.ttf --mono resources/fonts/KirkMono-Regular.ttf \
             --mono-license resources/fonts/KirkMono-OFL.txt --out "out/$name.img"
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -196,7 +184,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           zips=()
-          for config in devices/*.toml; do
+          for config in "devices/$DEVICE.toml"; do
             device=$(basename "$config" .toml)
             model=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["device"]["model"])' "$config")
             zip=$(ls images/skyward-"$GITHUB_REF_NAME"-"$device"-*.zip)

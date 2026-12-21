@@ -794,6 +794,43 @@ mod tests {
     }
 
     #[test]
+    fn parses_pagani() {
+        let cfg = DeviceConfig::parse(include_str!("../../../devices/pagani.toml")).unwrap();
+        assert_eq!(cfg.device.codename, "pagani");
+        assert_eq!(cfg.device.model, "OnePlus 13T");
+        assert!(cfg.device.ab, "the 13T keeps a slot for each of A and B");
+        assert_eq!(cfg.device.os_version_prop, "ro.build.display.id", "ColorOS names the build it runs in the display id");
+        let soc = cfg.device.soc.expect("the 13T names its SoC");
+        assert_eq!(soc.en, "Snapdragon® 8 Elite Mobile Platform");
+        assert_eq!((cfg.display.width, cfg.display.height, cfg.display.density), (1216, 2640, 560));
+        assert_eq!(cfg.display.corner_radius, 154);
+        assert_eq!(cfg.modules.sources, ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"], "rfkill is one of system_dlkm's own");
+        assert_eq!(cfg.modules.load, ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci"]);
+        assert_eq!(
+            cfg.owners,
+            [Owners { user: "nfc".into(), group: "nfc".into(), mode: 0o660, paths: vec!["/dev/nq-nci".into()] }],
+            "the secure element's service runs as system:nfc"
+        );
+        assert_eq!(cfg.firmware, Some(FirmwarePartition { partition: "modem".into() }));
+        assert_eq!(cfg.partitions.mounted, ["persist"]);
+        let [post_boot] = &cfg.services[..] else { panic!("one program: the phone's own post boot script") };
+        assert_eq!(post_boot.args, ["/vendor/bin/init.kernel.post_boot.sh"]);
+        assert!(post_boot.oneshot, "the system's own settings for after start are made once");
+        let wlan = cfg.wlan.expect("the 13T has Qualcomm's Peach");
+        assert_eq!((wlan.interface.as_str(), wlan.supplicant.as_str()), ("wlan0", "/vendor/bin/hw/wpa_supplicant"));
+        assert_eq!(wlan.modules, ["rfkill", "qca_cld3_peach_v2"]);
+        assert_eq!(wlan.writes, [Write { path: "/sys/kernel/cnss/fs_ready".into(), value: "1".into() }]);
+        let haptics = cfg.haptics.expect("the 13T has a motor");
+        assert_eq!((haptics.click, haptics.resonance.as_str()), (None, "/sys/class/qcom-haptics/t_lra_us"), "5882 µs is the swing of one period");
+        assert_eq!(haptics.strength, Strength { lightest: 0.25, strongest: 0.75 });
+        assert_eq!(cfg.backup.efs, ["modemst1", "modemst2", "fsg", "fsc", "persist"]);
+        assert!(cfg.backup.data_skipped.contains(&"vendor/secure_element".to_string()));
+        assert!(cfg.wipe.logs.contains(&"/data/vendor/ramdump".to_string()));
+        assert!(cfg.update.is_none(), "ColorOS's own updates are switched off on this phone");
+        assert!(cfg.stock.is_none(), "the stock recovery was read off the phone, not fetched");
+    }
+
+    #[test]
     fn a_program_runs_only_where_the_property_has_its_value() {
         let base = "[device]\ncodename = \"x\"\n[[service]]\npath = \"/odm/bin/a\"\n";
         let only = DeviceConfig::parse(&format!("{base}when = {{ property = \"ro.sku\", value = \"p\" }}\n")).unwrap();

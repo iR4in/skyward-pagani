@@ -1235,12 +1235,23 @@ fn row_wide(t: &Theme, r: Rect) -> bool {
 }
 
 /// The whole pixels of the page's `canvas` a held row's `rect` covers:
-/// left, top, width and height.
+/// left, top, width and height, down to the rows and columns the canvas
+/// holds. The last row on screen reaches past them on a page taller than
+/// the screen, and is taken only as far as it shows: the crop of it is
+/// made of what the canvas holds.
 fn row_part(r: Rect, canvas: &Canvas) -> (u32, u32, u32, u32) {
-    let (x0, y0) = (r.x.floor().max(0.0) as u32, r.y.floor().max(0.0) as u32);
-    let (x1, y1) = (((r.x + r.w).ceil() as u32).min(canvas.w), ((r.y + r.h).ceil() as u32).min(canvas.h));
-    (x0, y0, x1 - x0, y1 - y0)
+    let (held, cols) = (canvas.held(), canvas.cols());
+    let (x0, y0) = (
+        (r.x.floor().max(0.0) as u32).clamp(cols.start, cols.end),
+        (r.y.floor().max(0.0) as u32).clamp(held.start, held.end),
+    );
+    let (x1, y1) = (
+        ((r.x + r.w).ceil() as u32).min(cols.end),
+        ((r.y + r.h).ceil() as u32).min(held.end),
+    );
+    (x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
 }
+
 
 /// The keyboard at the foot of a typing page's `frame`, and where it rests.
 fn keyboard_strip(t: &Theme, frame: &Frame) -> (Canvas, i32) {
@@ -1927,5 +1938,27 @@ impl App {
         self.shown = None;
         self.layer = None;
         self.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod row_part_tests {
+    use super::*;
+
+    fn page() -> Canvas {
+        // A page taller than the screen: the canvas holds the rows on screen,
+        // 0 to 200 of its 300.
+        Canvas::band(100, 300, 0..200, 0..100, Rgba { r: 0, g: 0, b: 0, a: 255 })
+    }
+
+    #[test]
+    fn a_row_past_the_rows_held_is_taken_as_far_as_it_shows() {
+        let canvas = page();
+        let row = Rect::new(10.0, 190.0, 80.0, 40.0);
+        assert_eq!(row_part(row, &canvas), (10, 190, 80, 10), "down to the rows the canvas holds");
+        let (x, y, w, h) = row_part(row, &canvas);
+        let _ = canvas.crop(x, y, w, h);
+        assert_eq!(row_part(Rect::new(10.0, 20.0, 80.0, 40.0), &canvas), (10, 20, 80, 40), "a row inside them is whole");
+        assert_eq!(row_part(Rect::new(-4.0, -4.0, 20.0, 20.0), &canvas), (0, 0, 16, 16), "a row begun above or left of the page");
     }
 }
