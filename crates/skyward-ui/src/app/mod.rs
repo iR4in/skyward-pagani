@@ -57,6 +57,7 @@ mod prefs;
 mod reboot;
 mod relabel;
 mod scroll;
+mod shade;
 mod skyward;
 mod state;
 mod systems;
@@ -81,6 +82,7 @@ pub use mount::*;
 pub use prefs::*;
 pub use reboot::*;
 pub use relabel::*;
+pub use shade::*;
 pub use skyward::*;
 pub use state::*;
 pub use systems::*;
@@ -729,6 +731,14 @@ enum Drag {
     Edge { start: f32, from_left: bool, armed: bool, x: f32, cy: f32 },
     Slider(Slider, Rect),
     Confirm { which: Confirm, track: Rect, grab: f32 },
+    /// A finger dragging the control centre: where it came down, how far
+    /// down the sheet stood then, whether it landed on the page under and
+    /// around the sheet, where it was last, whether it is moving down from
+    /// there, and whether it has moved far enough to count as a drag.
+    Shade { start: f32, level: f32, scrim: bool, last: f32, down: bool, moved: bool },
+    /// A finger dragging one of the control centre's sliders along its
+    /// track.
+    ShadeSlider(Slider, Rect),
     /// Scrolling a terminal's screen back through what the shell wrote, or
     /// the editor's text, `carry` being the part of a row not yet scrolled.
     History { last: f32, carry: f32, pitch: f32 },
@@ -824,6 +834,9 @@ enum Press {
 }
 
 const TOAST_MS: u64 = 2000;
+/// How far down the top of the screen a finger lands to pull the control
+/// centre, in dp: the status bar.
+const SHADE_PULL_DP: f32 = 40.0;
 /// How long a text field's cursor shows and then hides, as the stock
 /// fields blink it.
 const BLINK_MS: u64 = 500;
@@ -1428,6 +1441,9 @@ pub struct App {
     backdrop: Option<Canvas>,
     /// Split-pane state, when the panel is wide enough for a sidebar.
     split: Option<split::Split>,
+    /// The control centre, pulled down from the top of the screen, and how
+    /// far it has come.
+    shade: Shade,
     /// How round the screen's corners are, in pixels.
     corners: f32,
     dirty: bool,
@@ -1510,6 +1526,7 @@ impl App {
             cols: 0,
             backdrop: None,
             split,
+            shade: Shade::default(),
             corners: 0.0,
             dirty: true,
             w,
@@ -1646,6 +1663,7 @@ impl App {
                 || self.bar.moving(now)
                 || self.morph.is_some()
                 || self.turn.is_some()
+                || self.shade.moving()
                 || self.row_press.is_some_and(|p| p.changing(now) || p.gone(now))
                 || self.glowing());
         // The content going dark or coming up, and the charging screen's
@@ -1713,6 +1731,7 @@ impl App {
     /// deadline goes away.
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         let mut fx = Vec::new();
+        self.tick_shade(now);
         // The key waiting for its partner in a screenshot, left alone long
         // enough, does what it does alone.
         if self.chord.is_some_and(|(_, at)| now >= at + CHORD_MS) {
