@@ -654,6 +654,12 @@ adb_note = "開啟後，電腦無需螢幕鎖定密碼，即可透過 adb 以 ro
 debugging = "偵錯"
 about = "關於"
 
+security = "安全"
+forget_lock = "刪除記住的密碼"
+forget_lock_note = "刪除後下次啟動需要重新輸入鎖屏密碼。"
+lock_deleted = "已刪除記住的密碼"
+no_lock = "沒有記住的密碼"
+
 [reboot]
 to = "重新啟動到"
 next_boot = "下次啟動"
@@ -718,6 +724,10 @@ to_see_files = "解密後可查看本機檔案"
 wrong_pattern = "圖案錯誤"
 wrong_password = "密碼錯誤"
 try_later = "請稍後再試"
+
+remember = "記住密碼"
+remember_note = "開機時自動解密"
+lock_forgotten = "儲存的密碼不對，已刪除"
 
 [decrypt.retry_in]
 other = "請在 {n} 秒後再試"

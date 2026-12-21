@@ -654,6 +654,12 @@ adb_note = "オンにすると、画面ロックを入力しなくても、パ�
 debugging = "デバッグ"
 about = "情報"
 
+security = "セキュリティ"
+forget_lock = "記憶したパスワードを削除"
+forget_lock_note = "次回の起動ではパスワードを再度入力します。"
+lock_deleted = "記憶したパスワードを削除しました"
+no_lock = "記憶したパスワードはありません"
+
 [reboot]
 to = "再起動先"
 next_boot = "次回の起動"
@@ -718,6 +724,10 @@ to_see_files = "復号するとデバイス内のファイルを表示できま�
 wrong_pattern = "パターンが正しくありません"
 wrong_password = "PIN またはパスワードが正しくありません"
 try_later = "しばらくしてからもう一度お試しください"
+
+remember = "パスワードを記憶"
+remember_note = "起動時に自動で復号します"
+lock_forgotten = "保存したパスワードが違ったため削除しました"
 
 [decrypt.retry_in]
 other = "{n} 秒後にもう一度お試しください"

@@ -659,6 +659,12 @@ adb_note = "Wenn aktiviert, erhält ein Computer über adb eine Root-Shell auf d
 debugging = "Debugging"
 about = "Info"
 
+security = "Sicherheit"
+forget_lock = "Gemerktes Passwort löschen"
+forget_lock_note = "Beim nächsten Start wird das Passwort wieder gefragt."
+lock_deleted = "Das gemerkte Passwort ist gelöscht"
+no_lock = "Kein Passwort gemerkt"
+
 [reboot]
 to = "Neustart in"
 next_boot = "Nächster Start"
@@ -723,6 +729,10 @@ to_see_files = "Entschlüsseln, um die Dateien zu sehen"
 wrong_pattern = "Falsches Muster"
 wrong_password = "PIN oder Passwort falsch"
 try_later = "Versuch es später noch einmal"
+
+remember = "Passwort merken"
+remember_note = "Öffnet die Partition beim Start"
+lock_forgotten = "Das gemerkte Passwort stimmte nicht und ist gelöscht"
 
 [decrypt.retry_in]
 one = "Versuch es in {n} Sekunde noch einmal"

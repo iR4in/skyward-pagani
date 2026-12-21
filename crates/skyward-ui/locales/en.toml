@@ -750,6 +750,15 @@ adb_note = "When on, a computer gets a root shell on this phone over adb, withou
 debugging = "Debugging"
 about = "About"
 
+# The screen lock the recovery keeps can be taken away here, for a phone
+# handed on or a lock about to change: the row stays, and says so when
+# there is nothing to take away.
+security = "Security"
+forget_lock = "Delete the kept password"
+forget_lock_note = "The next start asks for the screen lock again."
+lock_deleted = "The kept password is gone"
+no_lock = "No password is kept"
+
 # Where the phone can restart to.
 [reboot]
 to = "Reboot to"
@@ -826,6 +835,13 @@ wrong_password = "Wrong PIN or password"
 # There too while the hardware takes no further try, for a time it did not
 # tell the length of.
 try_later = "Try again later"
+
+# The screen lock typed may be kept, so that the pages come up without a
+# word typed; it is not kept unless asked for.
+remember = "Remember the password"
+remember_note = "Opens the partition at start"
+# Said on the page once a lock kept opened nothing and was taken away.
+lock_forgotten = "The kept password did not work and is gone"
 
 # There too while the hardware takes no further try for a time it told the
 # length of, which the page counts down by the second.

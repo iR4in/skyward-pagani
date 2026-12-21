@@ -21,6 +21,14 @@ const FILE: &str = "/metadata/skyward/settings.json";
 /// to read and to write.
 const NETWORKS: &str = "/metadata/skyward/networks.json";
 const NETWORKS_MODE: u32 = 0o600;
+/// The screen lock the user asked the recovery to keep, so that the pages
+/// come up without a word typed. It is the control the data partition opens
+/// with, as it was typed, and it is kept in the clear as the system keeps
+/// the lock itself: recovery has nothing to unwrap a wrapped one with
+/// before the partition it lives in opens. Root's alone, as the networks
+/// are.
+const UNLOCK: &str = "/metadata/skyward/unlock";
+const UNLOCK_MODE: u32 = 0o600;
 
 /// What the settings file holds. The recovery starts as well where it
 /// cannot be read, as with /metadata damaged, so why goes to the kernel
@@ -86,6 +94,55 @@ pub fn write(settings: &Settings) -> Result<()> {
 /// but root reads.
 pub fn write_networks(networks: &SavedNetworks) -> Result<()> {
     write_whole(NETWORKS, &networks.text(), Some(NETWORKS_MODE))
+}
+
+/// The screen lock kept, where one is, as it was typed. A file that cannot
+/// be read is no lock kept: the recovery still starts, and asks for it.
+pub fn read_unlock() -> Option<String> {
+    match with_metadata(read_unlock_file) {
+        Ok(code) => code,
+        Err(e) => {
+            let _ = skyward_sys::kmsg(&format!("the screen lock kept was not read: {e:#}"));
+            None
+        }
+    }
+}
+
+fn read_unlock_file() -> Result<Option<String>> {
+    match fs::read_to_string(UNLOCK) {
+        Ok(text) => {
+            let code = text.trim_end_matches(['\n', '\r']);
+            Ok((!code.is_empty()).then(|| code.to_string()))
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("read {UNLOCK}")),
+    }
+}
+
+/// Keep `code` for the starts to come, root's alone to read.
+pub fn write_unlock(code: &str) -> Result<()> {
+    write_whole(UNLOCK, code, Some(UNLOCK_MODE))
+}
+
+/// Take the screen lock kept away: the next start asks for it again.
+pub fn forget_unlock() -> Result<()> {
+    with_metadata(|| {
+        skyward_vab::metadata_writable(true)?;
+        let removed = remove_unlock();
+        let back = skyward_vab::metadata_writable(false);
+        removed?;
+        back
+    })
+}
+
+fn remove_unlock() -> Result<()> {
+    match fs::remove_file(UNLOCK) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("remove {UNLOCK}")),
+    }?;
+    // The removal goes to the disk it was written to.
+    File::open(FOLDER).and_then(|folder| folder.sync_all()).with_context(|| format!("write {FOLDER}"))
 }
 
 fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {

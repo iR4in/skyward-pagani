@@ -119,6 +119,51 @@ impl App {
         self.refresh();
     }
 
+    /// The screen lock typed is kept, or one kept before is: the switch that
+    /// asks for it says so.
+    pub fn set_kept(&mut self, kept: bool) {
+        self.state.kept_lock = kept;
+        self.state.keep_lock = kept;
+        self.refresh();
+    }
+
+    /// The screen lock kept is being tried: the page draws it as checking,
+    /// and takes nothing typed meanwhile.
+    pub fn lock_checking(&mut self) {
+        if let Data::Locked { user, keys, .. } = self.state.data {
+            self.state.data = Data::Locked { user, keys, checking: true };
+            self.refresh();
+        }
+    }
+
+    /// The screen lock kept is gone, taken away from the settings: none is
+    /// asked for at the next start.
+    pub fn lock_deleted(&mut self, now: u64) {
+        self.state.kept_lock = false;
+        self.state.keep_lock = false;
+        self.refresh();
+        let said = self.state.lang.pick(texts::settings::LOCK_DELETED);
+        self.say(said, now);
+    }
+
+    /// What was kept opened nothing, and is gone: the page asks for it
+    /// again, and says why.
+    pub fn lock_forgotten(&mut self, now: u64) {
+        self.state.kept_lock = false;
+        self.state.keep_lock = false;
+        if let Data::Locked { checking, .. } = &mut self.state.data {
+            *checking = false;
+        }
+        // Nothing opens their files by itself any more: the page that asks
+        // for the lock stands in, with what was entered to be typed.
+        if self.screen() != Screen::Decrypt {
+            self.open(Screen::Decrypt);
+        }
+        self.refresh();
+        let said = self.state.lang.pick(texts::decrypt::LOCK_FORGOTTEN);
+        self.say(said, now);
+    }
+
     /// What the user entered did not open their own files, and the page
     /// asks again. Turned down by the phone's secure hardware, the page
     /// says so under its title in the user's language, a pattern drawn
@@ -245,8 +290,9 @@ impl App {
     pub(super) fn unlock(&mut self, code: String) -> Vec<Effect> {
         let Data::Locked { user, keys, .. } = self.state.data else { unreachable!("only a screen lock waiting takes what is entered") };
         self.state.data = Data::Locked { user, keys, checking: true };
+        let keep = self.state.keep_lock;
         self.refresh();
-        vec![Effect::Unlock { user, code }]
+        vec![Effect::Unlock { user, code, keep }]
     }
 
     /// Add the dot under the finger to the pattern being drawn.
@@ -345,7 +391,7 @@ mod tests {
         tap(&mut app, &f, &i, Action::Type(Cap::Backspace));
         assert_eq!(app.state.code, "123");
         let fx = tap(&mut app, &f, &i, Action::Type(Cap::Enter));
-        assert_eq!(fx, vec![Effect::Unlock { user: 0, code: "123".into() }]);
+        assert_eq!(fx, vec![Effect::Unlock { user: 0, code: "123".into(), keep: false }]);
         assert_eq!(app.state.code, "", "what was typed is gone once it is sent");
         assert_eq!(app.state.data, Data::Locked { user: 0, keys: Keys::Digits, checking: true });
         assert!(!keys_shown(&mut app, &f, &i), "nothing more is taken while it is checked");
@@ -412,7 +458,7 @@ mod tests {
         let (cx, cy, span) = app.frame(&f, &i).pattern.expect("the grid is on the page");
         let first = widgets::pattern_dots(cx, cy, span)[0];
         let t = app.theme();
-        assert_eq!(draw(&mut app, &f, &i, &[0, 1, 4, 7], 0), vec![Effect::Unlock { user: 0, code: "1258".into() }]);
+        assert_eq!(draw(&mut app, &f, &i, &[0, 1, 4, 7], 0), vec![Effect::Unlock { user: 0, code: "1258".into(), keep: false }]);
         assert_eq!(app.state.pattern, [0, 1, 4, 7]);
         assert_eq!(ink(&mut app, &f, &i, first.0, first.1), t.pal.accent, "as it was drawn, while it is checked");
         app.unlock_failed(NotUnlocked::Wrong, 1000);
@@ -425,7 +471,7 @@ mod tests {
         assert!(app.state.pattern.is_empty(), "then the grid is wiped");
         assert_eq!(app.state.turned_down, Some(TurnedDown::Wrong), "and the page goes on saying so");
         assert_eq!(ink(&mut app, &f, &i, first.0, first.1), t.pal.value);
-        assert_eq!(draw(&mut app, &f, &i, &[2, 5, 8, 7], 5000), vec![Effect::Unlock { user: 0, code: "3698".into() }]);
+        assert_eq!(draw(&mut app, &f, &i, &[2, 5, 8, 7], 5000), vec![Effect::Unlock { user: 0, code: "3698".into(), keep: false }]);
         assert_eq!(app.state.turned_down, None, "until another is begun");
     }
 
@@ -502,12 +548,15 @@ mod tests {
         for k in 0..4 {
             press(&mut app, Key::VolumeDown, 3000 + k * 100);
             let on = lit(&mut app, &f, &i);
-            assert!(matches!(on, Some(Stop::Hit(Action::Skip) | Stop::Back)), "the keys find only the ways off the page, and are on {on:?}");
+            assert!(
+                matches!(on, Some(Stop::Hit(Action::Skip | Action::Remember) | Stop::Back)),
+                "the keys find only the ways off the page and the switch, and are on {on:?}"
+            );
         }
         app.tick(31_000);
         app.frame(&f, &i);
         light_on(&mut app, &f, &i, Stop::Dot(8));
-        assert_eq!(draw(&mut app, &f, &i, &[2, 5, 8, 7], 32_000), vec![Effect::Unlock { user: 0, code: "3698".into() }]);
+        assert_eq!(draw(&mut app, &f, &i, &[2, 5, 8, 7], 32_000), vec![Effect::Unlock { user: 0, code: "3698".into(), keep: false }]);
     }
 
     #[test]
@@ -591,7 +640,7 @@ mod tests {
             app.touch(Touch::Move(0, dots[which].0, dots[which].1 - scroll), &f, 0);
         }
         let fx = app.touch(Touch::Up(0), &f, 0);
-        assert_eq!(fx, vec![Effect::Unlock { user: 0, code: "1258".into() }], "the dots counted from one across the rows");
+        assert_eq!(fx, vec![Effect::Unlock { user: 0, code: "1258".into(), keep: false }], "the dots counted from one across the rows");
         assert_eq!(app.state.pattern, [0, 1, 4, 7], "it stays on the grid while it is checked");
         assert!(app.frame(&f, &i).hits.iter().all(|h| h.action != Action::Pattern), "nothing more is drawn meanwhile");
         app.data_waiting(None);
@@ -611,6 +660,54 @@ mod tests {
         let fx = app.touch(Touch::Up(0), &f, 0);
         assert!(fx.is_empty());
         assert_eq!(app.deadline(0), Some(TOAST_MS), "the page says how many dots it takes");
+    }
+
+    #[test]
+    fn the_screen_lock_typed_is_kept_only_where_the_switch_asks_for_it() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Decrypt, W, H, PPD);
+        app.data_waiting(Some((0, Keys::Digits)));
+        for ch in "1258".chars() {
+            tap(&mut app, &f, &i, Action::Type(Cap::Char(ch)));
+        }
+        assert_eq!(
+            tap(&mut app, &f, &i, Action::Type(Cap::Enter)),
+            vec![Effect::Unlock { user: 0, code: "1258".into(), keep: false }],
+            "the switch is off unless the user turns it on"
+        );
+        app.data_waiting(Some((0, Keys::Digits)));
+        assert!(tap(&mut app, &f, &i, Action::Remember).is_empty(), "nothing is kept yet to take away");
+        assert!(app.state.keep_lock, "the switch says what the next lock typed is kept for");
+        for ch in "1258".chars() {
+            tap(&mut app, &f, &i, Action::Type(Cap::Char(ch)));
+        }
+        assert_eq!(
+            tap(&mut app, &f, &i, Action::Type(Cap::Enter)),
+            vec![Effect::Unlock { user: 0, code: "1258".into(), keep: true }]
+        );
+        app.set_kept(true);
+        assert_eq!(tap(&mut app, &f, &i, Action::Remember), vec![Effect::ForgetLock], "off takes the one kept away");
+        assert!(
+            !app.state.keep_lock && app.state.kept_lock,
+            "the switch is off at once, and what is kept stays so until it is taken away"
+        );
+    }
+
+    #[test]
+    fn a_lock_kept_that_opens_nothing_asks_for_itself_again_and_says_so() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Decrypt, &f, &i);
+        app.data_waiting(Some((0, Keys::Digits)));
+        app.set_kept(true);
+        app.lock_checking();
+        assert_eq!(app.state.data, Data::Locked { user: 0, keys: Keys::Digits, checking: true });
+        tap(&mut app, &f, &i, Action::Skip);
+        assert_eq!(app.screen(), Screen::Home);
+        app.lock_forgotten(1000);
+        assert_eq!(app.screen(), Screen::Decrypt, "the page that asks for the lock stands in");
+        assert!(!(app.state.keep_lock || app.state.kept_lock), "nothing is kept any more");
+        assert_eq!(app.state.data, Data::Locked { user: 0, keys: Keys::Digits, checking: false }, "what was kept is asked for again");
+        assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("保存的密码不对，已删除"));
     }
 
     #[test]

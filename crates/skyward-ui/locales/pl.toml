@@ -669,6 +669,12 @@ adb_note = "Gdy włączone, komputer uzyskuje przez adb powłokę roota na tym t
 debugging = "Debugowanie"
 about = "Informacje"
 
+security = "Bezpieczeństwo"
+forget_lock = "Usuń zapisane hasło"
+forget_lock_note = "Przy następnym starcie hasło zostanie zapytane ponownie."
+lock_deleted = "Zapisane hasło zostało usunięte"
+no_lock = "Brak zapisanego hasła"
+
 [reboot]
 to = "Restart do"
 next_boot = "Następne uruchomienie"
@@ -733,6 +739,10 @@ to_see_files = "Odszyfruj, aby zobaczyć pliki telefonu"
 wrong_pattern = "Nieprawidłowy wzór"
 wrong_password = "Nieprawidłowy kod PIN lub hasło"
 try_later = "Spróbuj ponownie później"
+
+remember = "Zapamiętaj hasło"
+remember_note = "Otwiera partycję przy starcie"
+lock_forgotten = "Zapisane hasło nie zadziałało i zostało usunięte"
 
 [decrypt.retry_in]
 one = "Spróbuj ponownie za {n} sekundę"

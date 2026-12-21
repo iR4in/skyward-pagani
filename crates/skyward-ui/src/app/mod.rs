@@ -410,6 +410,11 @@ pub enum Action {
     Resolve(ClashChoice),
     /// Stop giving the data partition's files their labels.
     StopRelabel,
+    /// Keep the screen lock typed now for the starts to come, or stop
+    /// keeping it: the switch on the decrypt page says which.
+    Remember,
+    /// Take the kept screen lock away from the settings, where one is.
+    ForgetKept,
     /// Open the page of the filesystem page's partition at this place.
     OpenFilesystem(usize),
     /// Choose what to do to the partition that page shows.
@@ -579,7 +584,12 @@ pub enum Effect {
     /// did not open with [`App::unlock_failed`]; a wait the phone's secure
     /// hardware told the length of is kept, and told again with
     /// [`App::held_off`] as the recovery starts and as the phone wakes.
-    Unlock { user: u32, code: String },
+    /// With `keep`, what they entered is kept for the starts to come once
+    /// it opens their files.
+    Unlock { user: u32, code: String, keep: bool },
+    /// Take the screen lock kept away, telling how it went with
+    /// [`App::lock_deleted`].
+    ForgetLock,
     /// Hand the USB port back from fastboot to adb, bring up what the
     /// recovery runs from the slot's partitions, then show its pages with
     /// [`App::enter_recovery`].

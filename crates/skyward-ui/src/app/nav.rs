@@ -360,6 +360,11 @@ impl App {
     /// how it learns which control a user's screen lock is answered with.
     pub(super) fn arrive_at(&mut self, s: Screen) -> Vec<Effect> {
         match s {
+            // A screen lock kept opens the data partition without a word
+            // typed, behind the home page: the page that opens it stands in
+            // only when there is none to open it with, or once that one
+            // opens nothing.
+            Screen::Home if self.state.data == Data::Closed && self.state.kept_lock => self.open_data(),
             Screen::Mount => vec![Effect::ReadMounts],
             Screen::Filesystems => vec![Effect::ReadFilesystems],
             Screen::Slot | Screen::Reboot => vec![Effect::ReadSlots],
@@ -416,6 +421,18 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::testing::*;
+
+    #[test]
+    fn the_home_page_opens_the_partition_by_itself_only_where_a_lock_is_kept() {
+        let mut app = App::new(Screen::Home, W, H, PPD);
+        assert!(app.arrive().is_empty(), "with none kept, the partition is left as it is");
+        assert_eq!(app.state.data, Data::Closed);
+        let mut app = App::new(Screen::Home, W, H, PPD);
+        app.set_kept(true);
+        assert_eq!(app.arrive(), vec![Effect::OpenData], "a lock kept opens it behind the home page");
+        assert_eq!(app.state.data, Data::Opening);
+        assert!(app.arrive().is_empty(), "once it is under way it is not opened again");
+    }
 
     #[test]
     fn rows_open_pages_and_back_returns() {
