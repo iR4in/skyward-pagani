@@ -443,10 +443,12 @@ const PAGE: &str = r#"<!doctype html>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:16px;display:flex;flex-direction:row;align-items:flex-start;justify-content:center;gap:18px;
+body{margin:0;min-height:100vh;padding:16px;display:flex;align-items:flex-start;justify-content:center;
  background:radial-gradient(115% 85% at 50% 0,#16191e 0,#08090b 72%);color:#e7e9ee;
  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#side{display:flex;flex-direction:column;gap:9px;width:212px;flex:none}
+/* The picture is centred on the page; the keys hang off its right side. */
+#stage{position:relative;flex:none}
+#side{position:absolute;top:0;left:100%;margin-left:18px;display:flex;flex-direction:column;gap:9px;width:212px}
 #side button,#side input{width:100%}
 #screen{max-height:calc(100vh - 32px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
  box-shadow:0 0 0 1px #2b2f36,0 20px 55px -14px #000;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-drag:none;
@@ -467,10 +469,11 @@ body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
 /* A narrow window puts the keys back under the picture, in a row. */
 @media (max-width:760px){
  body{flex-direction:column;align-items:center}
- #side{width:auto;max-width:100%}
+ #side{position:static;margin:12px 0 0;width:auto;max-width:100%}
  #keys{flex-direction:row;flex-wrap:wrap;justify-content:center}
 }
 </style>
+<div id="stage">
 <img id="screen" alt="" width="1216" height="2640">
 <div id="side">
 <div id="keys">
@@ -481,6 +484,7 @@ body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
 </div>
 <input id="type" placeholder="type here &mdash; Enter sends, Backspace deletes" autocomplete="off" spellcheck="false">
 <div id="status">waiting for the phone</div>
+</div>
 </div>
 <script>
 const k = new URLSearchParams(location.search).get('k');
