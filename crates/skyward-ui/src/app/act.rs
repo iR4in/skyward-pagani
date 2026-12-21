@@ -8,6 +8,11 @@ impl App {
         let l = self.state.lang;
         match action {
             Action::Open(s) => {
+                // A place opened from the install page chooses a package; the
+                // modules page opens one for a module itself.
+                if matches!(s, Screen::Choose(_)) {
+                    self.state.choosing = Wanted::Package;
+                }
                 if s == Screen::Search && self.screen() == Screen::Home && !self.split_active() {
                     // The bar moves up from where it stands unfolded: a
                     // page easing there for the keys gets there at once.
@@ -48,6 +53,11 @@ impl App {
                     self.stack.pop();
                     self.settle_page();
                     self.refresh();
+                    // The modules are read from the data partition the page
+                    // left open, so the page come back to reads them again.
+                    if self.screen() == Screen::Modules {
+                        return vec![Effect::ReadModules];
+                    }
                 } else if self.split_active() {
                     self.leave(true);
                     *self.top_mut() = (Screen::About, 0.0, Focus::Unset);
@@ -177,6 +187,46 @@ impl App {
                 if let Install::SystemChoosing(choice) = &mut self.state.install {
                     choice.size = k;
                     self.refresh();
+                }
+            }
+            // The switch moves at once, and the runtime then reads how the
+            // module stands.
+            Action::ModuleServed(i) => {
+                let Some(module) = self.module_mut(i) else { return Vec::new() };
+                module.disabled = !module.disabled;
+                let (id, served) = (module.id.clone(), !module.disabled);
+                self.refresh();
+                return vec![Effect::SetModuleServed { id, served }];
+            }
+            Action::ModuleRemoved(i) => {
+                let Some(module) = self.module_mut(i) else { return Vec::new() };
+                module.removing = !module.removing;
+                let (id, removed) = (module.id.clone(), module.removing);
+                self.refresh();
+                return vec![Effect::SetModuleRemoved { id, removed }];
+            }
+            // A zip is chosen in internal storage, the virtual SD card or on a
+            // drive, as a package is on the install page, and installed as a
+            // module rather than a package. Internal storage waits on the
+            // owner's screen lock: the decrypt page opens it first.
+            Action::ModuleFile(Place::Storage) if !self.state.data.storage_open() => return self.act(Action::Open(Screen::Decrypt), now),
+            Action::ModuleFile(place) if !self.state.place_open(place) => {}
+            Action::ModuleFile(place) => {
+                self.state.choosing = Wanted::Module;
+                self.open(Screen::Choose(place));
+                return self.arrive_at(Screen::Choose(place));
+            }
+            Action::ModuleScript => {
+                if let Some(job) = self.state.module_job.as_mut().filter(|job| job.stage == ModuleStage::Ready) {
+                    job.script = !job.script;
+                    self.refresh();
+                }
+            }
+            Action::StopModuleInstall => {
+                if let Some(job) = self.state.module_job.as_mut().filter(|job| job.stage.running() && !job.stopping) {
+                    job.stopping = true;
+                    self.refresh();
+                    return vec![Effect::StopModuleInstall];
                 }
             }
             Action::PickSystem(who) => {
@@ -477,7 +527,15 @@ impl App {
                         self.state.folder_mut(screen).leave(scroll);
                         return vec![Effect::ReadPlace(place, path)];
                     }
-                    FileKind::File | FileKind::Link { folder: false, .. } => return self.install_file(place, path, entry.size, now),
+                    FileKind::File | FileKind::Link { folder: false, .. } => {
+                        return match self.state.choosing {
+                            Wanted::Package => self.install_file(place, path, entry.size, now),
+                            Wanted::Module => {
+                                self.module_chosen(place, path, entry.name.clone());
+                                Vec::new()
+                            }
+                        };
+                    }
                     FileKind::Special => unreachable!("a place lists no special files"),
                 }
             }
@@ -1011,6 +1069,24 @@ impl App {
                     fx.push(Effect::InstallSystem { size: choice.sizes[choice.size] });
                     self.state.install = Install::Systeming { name: choice.name.clone(), stage: None };
                     self.refresh();
+                }
+            }
+            // Every switch on the page moves at once, and the runtime then
+            // leaves them all out of the next start and reads them again.
+            Confirm::DisableModules => {
+                let Some(rows) = self.state.modules.as_mut().and_then(|read| read.as_mut().ok()) else { return fx };
+                for module in &mut rows.modules {
+                    module.disabled = true;
+                }
+                self.refresh();
+                fx.push(Effect::DisableModules);
+            }
+            // The zip chosen is unpacked, and the page follows it from the
+            // first file on.
+            Confirm::InstallModule => {
+                if let Some(job) = self.state.module_job.as_ref().filter(|job| job.stage == ModuleStage::Ready) {
+                    fx.push(Effect::InstallModule { place: job.place, path: job.path.clone(), script: job.script });
+                    self.module_install_started();
                 }
             }
         }

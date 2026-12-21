@@ -592,6 +592,8 @@ merge = "Przesuń, aby scalić"
 fix = "Przesuń, aby naprawić"
 switch_and_reboot = "Przesuń: przełącz i zrestartuj"
 remove = "Przesuń, aby usunąć"
+disable_modules = "Przesuń, aby wyłączyć wszystkie"
+install_module = "Przesuń, aby zainstalować"
 
 [page]
 file_server = "Serwer plików"
@@ -621,6 +623,7 @@ mount = "Montowanie"
 wipe = "Czyszczenie danych"
 relabel = "Konteksty SELinux"
 filesystems = "Systemy plików"
+root_modules = "Moduły"
 
 [home]
 tap_to_see_why = "Kliknij, aby poznać powód"
@@ -1013,6 +1016,7 @@ skyward_update = "aktualizacja wydanie pobierz"
 specs = "wszystkie parametry specyfikacja"
 license = "licencje licencja"
 fonts = "czcionki czcionka interfejsu"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "Zawartość"
@@ -1614,3 +1618,35 @@ usb_drive_format = "Użyj dysku USB sformatowanego jako FAT32 lub exFAT. {why}"
 # The control centre pulled down from the top of the screen.
 [shade]
 title = "Centrum sterowania"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Odczyt modułów…"
+unreadable = "Nie można odczytać modułów"
+no_root = "Brak rozwiązania root"
+no_root_note = "W systemie nie ma rozwiązania root, które udostępnia moduły: najpierw zainstaluj Magisk, KernelSU lub APatch."
+none = "Brak modułów"
+left_out = "Wyłączony"
+to_remove = "Do usunięcia"
+disable_all_note = "Gdy moduł nie pozwala systemowi wystartować: wszystkie moduły zostają na miejscu i znów działają po włączeniu."
+served = "Włączony"
+removed = "Usuń"
+
+install = "Zainstaluj moduł"
+choose = "Wybierz moduł"
+choose_in_storage = "Wybierz moduł z pamięci wewnętrznej"
+choose_in_virtual_sd = "Wybierz moduł z wirtualnej karty SD"
+choose_on_usb_drive = "Wybierz moduł z dysku USB"
+what = "Zip zostanie rozpakowany do partycji danych, a system wczyta moduł przy starcie."
+caution = "Nie każdy moduł instaluje się poprawnie w recovery: używaj ostrożnie."
+run_script = "Uruchom skrypt modułu"
+run_script_note = "Niektóre skrypty nie działają poprawnie w recovery: wyłącz, aby je pominąć."
+unpacking = "Rozpakowywanie modułu"
+installing = "Instalowanie modułu"
+installed = "Moduł zainstalowany"
+failed = "Nie udało się zainstalować modułu"
+[root_modules.count]
+one = "{n} moduł"
+few = "{n} moduły"
+many = "{n} modułów"
+other = "{n} modułu"

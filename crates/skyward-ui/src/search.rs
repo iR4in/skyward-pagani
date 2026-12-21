@@ -53,6 +53,7 @@ pub const ENTRIES: &[Entry] = &[
     entry(texts::install::title::FROM_USB_DRIVE, INSTALL, Screen::Install, keys::FROM_USB_DRIVE),
     entry(texts::install::title::FROM_COMPUTER, INSTALL, Screen::Install, keys::FROM_COMPUTER),
     entry(page::BACKUP, HOME, Screen::Backup, keys::BACKUP),
+    entry(page::ROOT_MODULES, HOME, Screen::Modules, keys::ROOT_MODULES),
     entry(page::RESTORE, HOME, Screen::Restore, keys::RESTORE),
     entry(MOUNT, HOME, Screen::Mount, keys::MOUNT),
     entry(page::WIPE, HOME, Screen::Wipe, keys::WIPE),

@@ -1,8 +1,8 @@
 use crate::app::{
     Action, BackupAt, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
-    Menu, Missing, Part, Pick, Place, Region, Rows,
-    Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
+    Menu, Missing, ModuleStage, Part, Pick, Place, Region, Rows,
+    Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wanted, Wipe,
     ADDABLE, BACKUP_PARTS, DATA_PART, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, LOGS, MEDIA_PART, SCREEN_OFF, TARGETS, TIME_ZONES, UTC, WIPES, installs, listed, slider_place, starting,
 };
 use crate::canvas::Canvas;
@@ -25,6 +25,7 @@ use skyward_net::download::Progress;
 use skyward_net::saved::Saved;
 use skyward_net::supplicant::Security;
 use skyward_net::wlan::{Bands, Network, Power, Stage as Joining};
+use skyward_root::Module;
 use skyward_systems::{Held, Other, Who};
 use skyward_vab::{Slot, Standing};
 use std::borrow::Cow;
@@ -91,6 +92,8 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Unsaved => unsaved(cx),
         Screen::Terminal => terminal(cx),
         Screen::Relabel => relabel(cx),
+        Screen::Modules => modules(cx),
+        Screen::ModuleInstall => module_install(cx),
         Screen::Filesystems => filesystems(cx),
         Screen::Filesystem => filesystem(cx),
         Screen::PartWork => part_work(cx),
@@ -155,6 +158,8 @@ pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
         Confirm::SwitchSystem => (confirm::SWITCH_AND_REBOOT, false),
         Confirm::RemoveSystem => (confirm::REMOVE, true),
         Confirm::InstallSystem => (confirm::INSTALL, false),
+        Confirm::DisableModules => (confirm::DISABLE_MODULES, false),
+        Confirm::InstallModule => (confirm::INSTALL_MODULE, false),
     };
     (s.lang.pick(label), danger)
 }
@@ -306,11 +311,21 @@ pub fn home_with_active(cx: &Ctx, active: Option<Screen>) -> Frame {
         out.extend(hits(&first.rows, &opens));
         y = first.bottom + t.m.card_gap;
     }
-    let tool_screens = [Screen::Install, Screen::Backup, Screen::Restore, Screen::Mount, Screen::Decrypt];
+    let tool_screens = [Screen::Install, Screen::Backup, Screen::Modules, Screen::Restore, Screen::Mount, Screen::Decrypt];
     let tools_active = active.and_then(|a| tool_screens.iter().position(|&s| s == a));
+    // The row says nothing of the partition, and leads to the page: while
+    // the owner's files are closed, that page says so and leads to the one
+    // that opens them. What it says of the modules is read from the
+    // partition, so it says nothing until it has been read.
+    let served = modules_value(cx);
+    let modules = match &served {
+        Some(value) => Row::new(l.pick(texts::page::ROOT_MODULES)).icon(SLATE, Icon::Module).trail(Trail::Value(value)),
+        None => Row::new(l.pick(texts::page::ROOT_MODULES)).icon(SLATE, Icon::Module),
+    };
     let tools = widgets::list_active(&mut c, t, f, y, &[
         Row::new(l.pick(texts::page::INSTALL)).icon(GREEN, Icon::Install),
         Row::new(l.pick(texts::page::BACKUP)).icon(BLUE, Icon::Backup),
+        modules,
         Row::new(l.pick(texts::page::RESTORE)).icon(PURPLE, Icon::Restore),
         Row::new(l.pick(texts::page::MOUNT)).icon(SLATE, Icon::Mount),
         Row::new(l.pick(texts::page::DECRYPT)).icon(BLUE, Icon::Lock).trail(Trail::Value(fmt::data(l, &cx.state.data))),
@@ -347,7 +362,20 @@ fn systems_value(cx: &Ctx) -> Option<String> {
     }
 }
 
-/// What the advanced page says beside its system update entry: a download
+/// What the modules entry on the home page says beside its name: how many
+/// modules the solution serves, or that the phone has none to serve.
+fn modules_value(cx: &Ctx) -> Option<String> {
+    let l = cx.state.lang;
+    match &cx.state.modules {
+        Some(Err(_)) => Some(l.pick(texts::root_modules::UNREADABLE).into()),
+        Some(Ok(store)) if store.installed.is_none() => Some(l.pick(texts::root_modules::NO_ROOT).into()),
+        Some(Ok(store)) if store.modules.is_empty() => Some(l.pick(texts::root_modules::NONE).into()),
+        Some(Ok(store)) => Some(texts::root_modules::count(l, store.modules.len() as u64)),
+        None => None,
+    }
+}
+
+/// The advanced page says beside its system update entry: a download
 /// under way or waiting for the network, a newer system found, or where an
 /// update the system installed stands.
 /// Where a computer connects to the phone's storage over FTP: the address
@@ -1096,8 +1124,7 @@ fn reflashed(c: &mut Canvas, cx: &Ctx, y: f32) -> f32 {
 
 /// What the install script showed, where there is any: its heading, and
 /// under it the lines as the page's long list, the last thing on the page.
-fn script_output(c: &mut Canvas, cx: &Ctx, y: f32, rows: &mut Option<Rows>) -> f32 {
-    let lines = &cx.state.script_output;
+fn script_output(c: &mut Canvas, cx: &Ctx, y: f32, rows: &mut Option<Rows>, lines: &[String]) -> f32 {
     if lines.is_empty() {
         return y;
     }
@@ -1392,7 +1419,7 @@ fn installing_on(cx: &Ctx, mut c: Canvas) -> (Canvas, Vec<Hit>, Option<Rows>, f3
             let (detail, done) = script_stage(l, stage.as_ref(), &s.script_output);
             let y = widgets::progress_card(&mut c, t, f, top, l.pick(texts::installing::SCRIPT), detail, done);
             let y = widgets::footnote(&mut c, t, f, y, until_installed(l, s.source));
-            script_output(&mut c, cx, y, &mut rows)
+            script_output(&mut c, cx, y, &mut rows, &s.script_output)
         }
         Install::Wiping => {
             let y = widgets::progress_card(&mut c, t, f, top, l.pick(texts::wipe::WIPING), factory_reset(s), None);
@@ -1496,7 +1523,7 @@ fn finished(
             out.extend(hits(&next.rows, &[Action::RebootTo(Target::System), another]));
             let y = reflashed(c, cx, next.bottom);
             let y = afterwards_of(c, cx, y, true);
-            script_output(c, cx, y, rows)
+            script_output(c, cx, y, rows, &cx.state.script_output)
         }
         Outcome::SystemInstalled { name } => {
             let detail = installed::second_system(l, name);
@@ -1547,7 +1574,7 @@ fn finished(
             }
             let y = reflashed(c, cx, y);
             let y = afterwards_of(c, cx, y, false);
-            script_output(c, cx, y, rows)
+            script_output(c, cx, y, rows, &cx.state.script_output)
         }
     }
 }
@@ -2553,6 +2580,207 @@ fn remade(row: &FsRow, s: &State) -> String {
     }
 }
 
+/// The root solution the installed system runs and the modules it serves:
+/// each module a card of its own with the switch that serves it and the
+/// button that has it taken away, the places a zip is picked from, and a
+/// swipe that leaves every module out of the next start.
+pub fn modules(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let title = l.pick(texts::page::ROOT_MODULES);
+    // A store there is something to show: a solution the system runs, with
+    // modules it serves.
+    let served = match &s.modules {
+        Some(Ok(store)) if s.modules_reachable() && store.installed.is_some() && !store.modules.is_empty() => Some(store),
+        _ => None,
+    };
+    let Some(store) = served else {
+        // Nothing to show: what the page says of that, where it leads to the
+        // page that opens the partition the modules are read from, and why.
+        let (said, why, opens) = match (&s.modules, &s.data) {
+            (_, Data::Opening) => (texts::root_modules::READING, "", false),
+            (_, data) if !s.modules_reachable() => {
+                let (why, opens) = match data {
+                    Data::Failed(why) => (why.as_str(), true),
+                    Data::Erased => (l.pick(texts::data::ERASED), false),
+                    _ => (l.pick(texts::decrypt::NEEDED), true),
+                };
+                (texts::root_modules::UNREADABLE, why, opens)
+            }
+            (None, _) => (texts::root_modules::READING, "", false),
+            (Some(Err(why)), _) => (texts::root_modules::UNREADABLE, why.as_str(), false),
+            (Some(Ok(store)), _) if store.installed.is_none() => (texts::root_modules::NO_ROOT, l.pick(texts::root_modules::NO_ROOT_NOTE), false),
+            (Some(Ok(_)), _) => (texts::root_modules::NONE, "", false),
+        };
+        let row = Row::new(l.pick(said)).trail(if opens { Trail::Arrow } else { Trail::None });
+        let list = widgets::list(&mut c, t, f, top, &[row]);
+        if opens {
+            out.extend(hits(&list.rows, &[Action::Open(Screen::Decrypt)]));
+        }
+        let y = match why.is_empty() {
+            true => list.bottom,
+            false => widgets::footnote(&mut c, t, f, list.bottom, why),
+        };
+        return Frame::new(t, fit(c, t, y), out, title, top);
+    };
+    let installed = store.installed.as_ref().expect("a store that serves modules has a solution");
+    let solution = match &installed.version {
+        Some(version) => format!("{} {version}", installed.solution.name()),
+        None => installed.solution.name().to_string(),
+    };
+    let y = widgets::section_first(&mut c, t, f, top, &solution);
+    // Each module is a card of its own: what it is, how the solution serves
+    // it, and the switch and button that change it, with no page behind it.
+    let subs: Vec<String> = store.modules.iter().map(module_sub).collect();
+    let tags: Vec<Vec<(&str, Rgba)>> = store
+        .modules
+        .iter()
+        .map(|m| match (m.removing, m.disabled) {
+            (true, _) => vec![(l.pick(texts::root_modules::TO_REMOVE), t.pal.danger)],
+            (false, true) => vec![(l.pick(texts::root_modules::LEFT_OUT), t.pal.value)],
+            (false, false) => Vec::new(),
+        })
+        .collect();
+    let actions: Vec<&str> = store.modules.iter().map(|m| l.pick(if m.removing { texts::common::CANCEL } else { texts::root_modules::REMOVED })).collect();
+    let cards: Vec<widgets::ModuleCard> = store
+        .modules
+        .iter()
+        .enumerate()
+        .map(|(i, m)| widgets::ModuleCard {
+            name: &m.name,
+            sub: &subs[i],
+            description: m.description.as_deref(),
+            tags: &tags[i],
+            id: &m.id,
+            served: !m.disabled,
+            action: actions[i],
+            undo: m.removing,
+        })
+        .collect();
+    let cards = widgets::module_cards(&mut c, t, f, y, &cards);
+    out.extend(hits(&cards.switches, &(0..store.modules.len()).map(Action::ModuleServed).collect::<Vec<_>>()));
+    out.extend(hits(&cards.actions, &(0..store.modules.len()).map(Action::ModuleRemoved).collect::<Vec<_>>()));
+    // A zip is picked from a place as it is on the install page: the same
+    // section, the same titles, icons and notes, with the module installer
+    // behind them. The places run outside in, as they do there.
+    let y = widgets::section(&mut c, t, f, cards.bottom + t.m.card_gap, l.pick(texts::install::WAYS));
+    let storage = if s.data.storage_open() {
+        l.pick(texts::root_modules::CHOOSE_IN_STORAGE)
+    } else if s.data == Data::Erased {
+        l.pick(texts::data::ERASED)
+    } else {
+        l.pick(texts::decrypt::NEEDED)
+    };
+    let usb = l.pick(match &s.usb_drive {
+        Some(UsbDrive::Shown) => texts::root_modules::CHOOSE_ON_USB_DRIVE,
+        Some(UsbDrive::Unreadable(_)) => texts::usb_drive::UNREADABLE,
+        None => texts::usb_drive::WANTED,
+    });
+    let mut install_rows = vec![Row::new(install_title(l, Source::File(Place::Storage))).icon(BLUE, Icon::Phone).subtitle(storage)];
+    let mut install_actions = vec![Action::ModuleFile(Place::Storage)];
+    // The virtual SD card's files are open as the pages come up, without the
+    // screen lock that internal storage needs.
+    if s.place_open(Place::VirtualSd) {
+        let shared = l.pick(texts::root_modules::CHOOSE_IN_VIRTUAL_SD);
+        install_rows.push(Row::new(install_title(l, Source::File(Place::VirtualSd))).icon(BLUE, Icon::Mount).subtitle(shared));
+        install_actions.push(Action::ModuleFile(Place::VirtualSd));
+    }
+    install_rows.push(Row::new(install_title(l, Source::File(Place::UsbDrive))).icon(PURPLE, Icon::UsbDrive).subtitle(usb));
+    install_actions.push(Action::ModuleFile(Place::UsbDrive));
+    let install = widgets::list(&mut c, t, f, y, &install_rows);
+    out.extend(hits(&install.rows, &install_actions));
+    let (label, danger) = confirm_label(Confirm::DisableModules, s);
+    let track = widgets::confirm(&mut c, t, f, install.bottom + t.m.dp(24.0), label, danger, s.confirm);
+    out.push(Hit { rect: track, action: Action::Confirm(Confirm::DisableModules) });
+    let y = widgets::footnote(&mut c, t, f, track.y + track.h, l.pick(texts::root_modules::DISABLE_ALL_NOTE));
+    Frame::new(t, fit(c, t, y), out, title, top)
+}
+
+/// What a module's card says under its name, in the monospaced face: its
+/// version and author where it has them, and how much room it takes.
+fn module_sub(m: &Module) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(version) = &m.version {
+        parts.push(version.clone());
+    }
+    if let Some(author) = &m.author {
+        parts.push(author.clone());
+    }
+    parts.push(fmt::bytes(m.size));
+    parts.join(", ")
+}
+
+/// Installing a module from the zip chosen: what it will do and a swipe to
+/// do it, then the files unpacked and what the module's script says, and how
+/// it ended.
+pub fn module_install(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let (mut out, mut rows) = (Vec::new(), None);
+    let top = t.m.content_top;
+    let Some(job) = &s.module_job else { unreachable!("the page of installing a module shows one") };
+    let bottom = match &job.stage {
+        ModuleStage::Ready => {
+            let facts = [(l.pick(texts::files::NAME), job.name.clone())];
+            let y = widgets::info_card(&mut c, t, f, top, &facts);
+            let y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::root_modules::WHAT));
+            let y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::root_modules::CAUTION));
+            let y = widgets::section(&mut c, t, f, y, l.pick(texts::common::OPTIONS));
+            let script = Row::new(l.pick(texts::root_modules::RUN_SCRIPT))
+                .subtitle(l.pick(texts::root_modules::RUN_SCRIPT_NOTE))
+                .trail(Trail::Switch(job.script));
+            let list = widgets::list(&mut c, t, f, y, &[script]);
+            out.extend(hits(&list.rows, &[Action::ModuleScript]));
+            let (label, danger) = confirm_label(Confirm::InstallModule, s);
+            let track = widgets::confirm(&mut c, t, f, list.bottom + t.m.dp(24.0), label, danger, s.confirm);
+            out.push(Hit { rect: track, action: Action::Confirm(Confirm::InstallModule) });
+            track.y + track.h
+        }
+        ModuleStage::Unpacking { done, total } => {
+            // The script's own last line says what it is at, and until it
+            // says anything, that the module is being unpacked.
+            let (heading, detail) = match job.output.last() {
+                Some(said) => (l.pick(texts::root_modules::INSTALLING), said.clone()),
+                None => (l.pick(texts::root_modules::UNPACKING), l.pick(texts::installing::GETTING_READY).to_string()),
+            };
+            let share = (*total > 0).then(|| *done as f32 / *total as f32);
+            let y = widgets::progress_card(&mut c, t, f, top, heading, &detail, share);
+            let label = l.pick(if job.stopping { texts::common::STOPPING } else { texts::common::STOP });
+            let list = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(label).trail(Trail::None)]);
+            if !job.stopping {
+                out.extend(hits(&list.rows, &[Action::StopModuleInstall]));
+            }
+            script_output(&mut c, cx, list.bottom + t.m.card_gap, &mut rows, &job.output)
+        }
+        ModuleStage::Done => {
+            let row = Row::new(l.pick(texts::root_modules::INSTALLED)).icon(GREEN, Icon::Install).trail(Trail::None);
+            let list = widgets::list(&mut c, t, f, top, &[row]);
+            let y = widgets::footnote(&mut c, t, f, list.bottom, l.pick(texts::root_modules::SERVED));
+            let y = script_output(&mut c, cx, y, &mut rows, &job.output);
+            let done = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
+            out.extend(hits(&done.rows, &[Action::Back]));
+            done.bottom
+        }
+        ModuleStage::Stopped | ModuleStage::Failed(_) => {
+            let failed = matches!(job.stage, ModuleStage::Failed(_));
+            let heading = l.pick(if failed { texts::root_modules::FAILED } else { texts::common::STOPPED });
+            let row = Row::new(heading).icon(if failed { RED } else { ORANGE }, Icon::Install).trail(Trail::None);
+            let list = widgets::list(&mut c, t, f, top, &[row]);
+            let y = match &job.stage {
+                ModuleStage::Failed(why) => widgets::footnote(&mut c, t, f, list.bottom, why),
+                _ => list.bottom,
+            };
+            let y = script_output(&mut c, cx, y, &mut rows, &job.output);
+            let done = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
+            out.extend(hits(&done.rows, &[Action::Back]));
+            done.bottom
+        }
+    };
+    Frame { back: job.stage.ended(), rows, ..Frame::new(t, fit(c, t, bottom), out, l.pick(texts::root_modules::INSTALL), top) }
+}
+
 /// Work on whole partitions: each partition and where it stands, what the
 /// program said of the last, and once it has ended, how. What the system
 /// asked for leaves on its own once it went through every partition, and
@@ -3248,7 +3476,11 @@ pub fn choose(cx: &Ctx, place: Place) -> Frame {
         _ => None,
     };
     let empty = l.pick(texts::choose::NONE);
-    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, l.pick(texts::choose::TITLE).into())
+    let title = match s.choosing {
+        Wanted::Package => l.pick(texts::choose::TITLE),
+        Wanted::Module => l.pick(texts::root_modules::CHOOSE),
+    };
+    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, title.into())
 }
 
 /// A folder laid out as the stock file manager lays one out: the path as
@@ -3298,6 +3530,10 @@ pub fn row(screen: Screen, cx: &Ctx, i: usize, c: &mut Canvas) {
             files::row(c, cx.t, cx.f, cx.state.lang, &entries[i], folder.listed, cx.state.zone(), ticked);
         }
         Screen::Installing => widgets::output_row(c, cx.t, cx.f, &cx.state.script_output, i),
+        Screen::ModuleInstall => {
+            let job = cx.state.module_job.as_ref().expect("the page of installing a module shows one");
+            widgets::output_row(c, cx.t, cx.f, &job.output, i)
+        }
         Screen::PartWork => {
             let work = cx.state.part_work.as_ref().expect("the page of partition work shows work");
             widgets::output_row(c, cx.t, cx.f, &work.output, i)

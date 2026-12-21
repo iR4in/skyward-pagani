@@ -134,6 +134,13 @@ impl App {
         // and the backups; the reset page has already looked for both.
         match self.screen() {
             Screen::Restore => fx.push(self.find_backups()),
+            // The modules are read from the data partition, which the page
+            // gone back from may have opened.
+            Screen::Modules => fx.push(Effect::ReadModules),
+            // The home page's row counts the modules once the partition they
+            // are on is open; a phone whose partition is still closed has
+            // nothing to count, and is asked for nothing.
+            Screen::Home if self.state.modules_reachable() && self.state.modules.is_none() => fx.push(Effect::ReadModules),
             s @ (Screen::Wipe | Screen::FactoryReset) if left != Screen::FactoryReset => fx.extend(self.arrive_at(s)),
             Screen::Filesystem | Screen::Filesystems if left == Screen::PartWork => fx.push(Effect::ReadFilesystems),
             _ => {}
@@ -251,6 +258,22 @@ impl App {
                     return false;
                 }
                 self.state.relabel = None;
+            }
+            // An install under way leaves nothing of the module behind, so
+            // it is stopped before the page goes; the store is read again
+            // once it has.
+            Screen::ModuleInstall if self.state.module_job.is_some() => {
+                let job = self.state.module_job.as_ref().expect("the page shows one");
+                if job.stage.running() {
+                    if !job.stopping {
+                        self.state.module_job.as_mut().expect("the page shows one").stopping = true;
+                        fx.push(Effect::StopModuleInstall);
+                        self.refresh();
+                    }
+                    self.say(l.pick(WAIT_OR_STOP), now);
+                    return false;
+                }
+                self.state.module_job = None;
             }
             // Work on a partition cannot be stopped halfway. Done, the
             // partition may hold another filesystem, and what is to be done
@@ -378,6 +401,9 @@ impl App {
                 let measure = self.measure_wipe();
                 std::iter::once(self.find_backups()).chain(systems).chain(std::iter::once(measure)).collect()
             }
+            // Nothing is read from a partition that is closed: the page says
+            // so, and leads to the one that opens it.
+            Screen::Modules if self.state.modules_reachable() => vec![Effect::ReadModules],
             Screen::Logs => vec![Effect::ReadLogSources],
             Screen::Files => vec![Effect::ReadDir(self.state.files.path.clone())],
             Screen::Choose(place) if self.state.place_open(place) => vec![Effect::ReadPlace(place, self.state.folder(s).path.clone())],

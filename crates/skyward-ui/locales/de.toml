@@ -582,6 +582,8 @@ merge = "Zum Mergen schieben"
 fix = "Zum Reparieren schieben"
 switch_and_reboot = "Zum Wechseln und Neustarten schieben"
 remove = "Zum Entfernen schieben"
+disable_modules = "Zum Ausschalten aller schieben"
+install_module = "Zum Installieren schieben"
 
 [page]
 file_server = "Dateiserver"
@@ -611,6 +613,7 @@ mount = "Einhängen"
 wipe = "Daten löschen"
 relabel = "SELinux-Kontexte reparieren"
 filesystems = "Dateisysteme"
+root_modules = "Module"
 
 [home]
 tap_to_see_why = "Für Details tippen"
@@ -995,6 +998,7 @@ skyward_update = "aktualisieren aktualisierung herunterladen"
 specs = "spezifikationen prozessor akku speicher"
 license = "lizenz lizenzen quelloffen"
 fonts = "schrift schriftart schriftarten"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "Inhalt"
@@ -1586,3 +1590,33 @@ usb_drive_format = "Nutze einen USB-Stick, der mit FAT32 oder exFAT formatiert i
 # The control centre pulled down from the top of the screen.
 [shade]
 title = "Kontrollzentrum"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Die Module werden gelesen…"
+unreadable = "Die Module lassen sich nicht lesen"
+no_root = "Keine Root-Lösung"
+no_root_note = "Im System ist keine Root-Lösung installiert, die Module bereitstellt: Installiere zuerst Magisk, KernelSU oder APatch."
+none = "Keine Module"
+left_out = "Deaktiviert"
+to_remove = "Wird entfernt"
+disable_all_note = "Für ein System, das ein Modul am Starten hindert: Alle Module bleiben, wo sie sind, und werden wieder bereitgestellt, sobald sie eingeschaltet werden."
+served = "Aktiviert"
+removed = "Entfernen"
+
+install = "Modul installieren"
+choose = "Modul wählen"
+choose_in_storage = "Modul im internen Speicher wählen"
+choose_in_virtual_sd = "Modul auf der virtuellen SD-Karte wählen"
+choose_on_usb_drive = "Modul auf dem USB-Stick wählen"
+what = "Das Zip wird in die Datenpartition entpackt, und das System lädt das Modul beim Start."
+caution = "Nicht jedes Modul lässt sich in einer Recovery sauber installieren: mit Bedacht verwenden."
+run_script = "Das Skript des Moduls ausführen"
+run_script_note = "Manche Skripte laufen in einer Recovery nicht sauber: ausschalten, um sie zu überspringen."
+unpacking = "Das Modul wird entpackt"
+installing = "Das Modul wird installiert"
+installed = "Modul installiert"
+failed = "Das Modul ließ sich nicht installieren"
+[root_modules.count]
+one = "{n} Modul"
+other = "{n} Module"

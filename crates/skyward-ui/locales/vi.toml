@@ -582,6 +582,8 @@ merge = "Trượt để hợp nhất"
 fix = "Trượt để sửa"
 switch_and_reboot = "Trượt để chuyển và khởi động lại"
 remove = "Trượt để gỡ"
+disable_modules = "Trượt để tắt tất cả"
+install_module = "Trượt để cài"
 
 [page]
 file_server = "Máy chủ tệp"
@@ -611,6 +613,7 @@ mount = "Gắn kết"
 wipe = "Xóa dữ liệu"
 relabel = "Sửa ngữ cảnh SELinux"
 filesystems = "Hệ thống tệp"
+root_modules = "Mô-đun"
 
 [home]
 tap_to_see_why = "Nhấn để xem lý do"
@@ -995,6 +998,7 @@ skyward_update = "capnhat cap nhat nangcap taixuong"
 specs = "thongso thong so tatca"
 license = "giayphep giay phep nguonmo"
 fonts = "phongchu phong chu"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "Nội dung"
@@ -1586,3 +1590,33 @@ usb_drive_format = "Hãy dùng ổ USB định dạng FAT32 hoặc exFAT. {why}"
 # The control centre pulled down from the top of the screen.
 [shade]
 title = "Trung tâm điều khiển"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Đang đọc các mô-đun…"
+unreadable = "Không đọc được các mô-đun"
+no_root = "Không có giải pháp root"
+no_root_note = "Hệ thống không có giải pháp root nào phục vụ mô-đun: hãy cài Magisk, KernelSU hoặc APatch trước."
+none = "Không có mô-đun"
+left_out = "Đã tắt"
+to_remove = "Sẽ bị gỡ"
+disable_all_note = "Dành cho hệ thống không khởi động được vì một mô-đun: mọi mô-đun vẫn ở nguyên chỗ và được phục vụ lại khi bật lên."
+served = "Bật"
+removed = "Gỡ"
+
+install = "Cài mô-đun"
+choose = "Chọn mô-đun"
+choose_in_storage = "Chọn mô-đun trong bộ nhớ trong"
+choose_in_virtual_sd = "Chọn mô-đun trên thẻ SD ảo"
+choose_on_usb_drive = "Chọn mô-đun trên ổ USB"
+what = "Tệp zip được giải nén vào phân vùng data, và hệ thống tải mô-đun khi khởi động."
+caution = "Không phải mô-đun nào cũng cài tốt trong Recovery: hãy dùng cẩn thận."
+run_script = "Chạy tập lệnh của mô-đun"
+run_script_note = "Một số tập lệnh không chạy tốt trong Recovery: tắt để bỏ qua."
+unpacking = "Đang giải nén mô-đun"
+installing = "Đang cài mô-đun"
+installed = "Đã cài mô-đun"
+failed = "Không cài được mô-đun"
+[root_modules.count]
+one = "{n} mô-đun"
+other = "{n} mô-đun"

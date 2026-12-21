@@ -582,6 +582,8 @@ merge = "Birleştirmek için kaydırın"
 fix = "Düzeltmek için kaydırın"
 switch_and_reboot = "Geçip yeniden başlatmak için kaydırın"
 remove = "Kaldırmak için kaydırın"
+disable_modules = "Hepsini kapatmak için kaydırın"
+install_module = "Yüklemek için kaydırın"
 
 [page]
 file_server = "Dosya sunucusu"
@@ -611,6 +613,7 @@ mount = "Bağla"
 wipe = "Verileri temizle"
 relabel = "SELinux bağlamlarını düzelt"
 filesystems = "Dosya sistemleri"
+root_modules = "Modüller"
 
 [home]
 tap_to_see_why = "Nedenini görmek için dokunun"
@@ -995,6 +998,7 @@ skyward_update = "guncelleme guncelle yukselt surum indir"
 specs = "ozellikler donanim bilgi"
 license = "lisans acik kaynak"
 fonts = "yazi tipi arayuz"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "İçerik"
@@ -1586,3 +1590,33 @@ usb_drive_format = "FAT32 veya exFAT olarak biçimlendirilmiş bir USB bellek ku
 # The control centre pulled down from the top of the screen.
 [shade]
 title = "Kontrol merkezi"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Modüller okunuyor…"
+unreadable = "Modüller okunamıyor"
+no_root = "Root çözümü yok"
+no_root_note = "Sistemde modülleri sunan bir root çözümü yok: önce Magisk, KernelSU veya APatch kurun."
+none = "Modül yok"
+left_out = "Kapatıldı"
+to_remove = "Kaldırılacak"
+disable_all_note = "Bir modülün sistemi açılmaz bıraktığı durum için: her modül olduğu yerde kalır ve yeniden açıldığında sunulur."
+served = "Etkin"
+removed = "Kaldır"
+
+install = "Modül yükle"
+choose = "Modül seç"
+choose_in_storage = "Dahili depolamadan modül seçin"
+choose_in_virtual_sd = "Sanal SD karttan modül seçin"
+choose_on_usb_drive = "USB bellekten modül seçin"
+what = "Arşiv veri bölümüne açılır ve sistem açılırken modülü yükler."
+caution = "Her modül recovery ortamında düzgün kurulamaz: dikkatli kullanın."
+run_script = "Modülün betiğini çalıştır"
+run_script_note = "Bazı modüllerin betikleri recovery ortamında düzgün çalışmaz: atlamak için kapatın."
+unpacking = "Modül açılıyor"
+installing = "Modül yükleniyor"
+installed = "Modül yüklendi"
+failed = "Modül yüklenemedi"
+[root_modules.count]
+one = "{n} modül"
+other = "{n} modül"

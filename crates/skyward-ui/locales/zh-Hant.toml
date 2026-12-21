@@ -577,6 +577,8 @@ merge = "滑動以合併"
 fix = "滑動以修復"
 switch_and_reboot = "滑動以切換並重新啟動"
 remove = "滑動以刪除"
+disable_modules = "滑動以全部停用"
+install_module = "滑動以安裝"
 
 [page]
 file_server = "檔案伺服器"
@@ -606,6 +608,7 @@ mount = "掛載"
 wipe = "清除資料"
 relabel = "修復 SELinux 上下文"
 filesystems = "檔案系統"
+root_modules = "模組"
 
 [home]
 tap_to_see_why = "點按查看原因"
@@ -986,6 +989,7 @@ skyward_update = "skywardgengxin skywardgx shengji xiazai"
 specs = "quanbucanshuyuxinxi qbcsyxx canshu"
 license = "kaiyuanxuke kyxk"
 fonts = "jiemianziti jmzt ziti dengkuan"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "備份內容"
@@ -1572,3 +1576,32 @@ usb_drive_format = "請使用 FAT32 或 exFAT 格式的 USB 隨身碟。{why}"
 # The control centre pulled down from the top of the screen.
 [shade]
 title = "控制中心"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "正在讀取模組…"
+unreadable = "無法讀取模組"
+no_root = "未偵測到 root 方案"
+no_root_note = "系統中沒有提供模組的 root 方案：請先安裝 Magisk、KernelSU 或 APatch。"
+none = "沒有模組"
+left_out = "已停用"
+to_remove = "待移除"
+disable_all_note = "用於模組導致系統無法啟動的情況：所有模組都留在原處，重新啟用後照常生效。"
+served = "啟用"
+removed = "刪除"
+
+install = "安裝模組"
+choose = "選擇模組"
+choose_in_storage = "選擇內部儲存空間中的模組"
+choose_in_virtual_sd = "選擇虛擬 SD 卡中的模組"
+choose_on_usb_drive = "選擇 USB 隨身碟中的模組"
+what = "壓縮檔會解壓到 data 分區，系統啟動時載入這個模組。"
+caution = "並非所有模組都能在 Recovery 環境下正常安裝，請謹慎使用。"
+run_script = "執行模組的腳本"
+run_script_note = "部分模組的腳本在 Recovery 環境下無法正常執行，可關閉此項略過。"
+unpacking = "正在解壓模組"
+installing = "正在安裝模組"
+installed = "模組已安裝"
+failed = "模組未能安裝"
+[root_modules.count]
+other = "{n} 個模組"
