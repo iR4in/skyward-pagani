@@ -19,6 +19,9 @@ diagonal = 6.32
 # roundedCorners in the system's display state, as Android draws them: the
 # corners of the 6.32-inch panel are cut at 154 px.
 corner_radius = 154
+# The panel flashes white for a moment as it enters its low-power mode, so
+# the dark panel is darkened and turned off with nothing in between.
+low_power = false
 
 [modules]
 # The kernel's own modules are in system_dlkm, which this build keeps at the

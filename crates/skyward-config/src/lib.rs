@@ -383,6 +383,15 @@ pub struct Display {
     /// sliding over another rounds its leading corners to it.
     #[serde(default)]
     pub corner_radius: u32,
+    /// Whether a dark panel is put in its low-power mode, which the 13T's
+    /// panel flashes white as it enters. Where false the panel is darkened
+    /// and then turned off, with nothing in between.
+    #[serde(default = "default_low_power")]
+    pub low_power: bool,
+}
+
+fn default_low_power() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -797,6 +806,7 @@ mod tests {
         assert_eq!(soc.en, "Snapdragon® 8 Elite Mobile Platform");
         assert_eq!((cfg.display.width, cfg.display.height, cfg.display.density), (1216, 2640, 560));
         assert_eq!(cfg.display.corner_radius, 154);
+        assert!(!cfg.display.low_power, "the panel flashes white entering its low-power mode, so it is not put there");
         assert_eq!(cfg.modules.sources, ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"], "rfkill is one of system_dlkm's own");
         assert_eq!(cfg.modules.load, ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci"]);
         assert_eq!(

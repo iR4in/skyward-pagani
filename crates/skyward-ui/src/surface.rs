@@ -515,7 +515,7 @@ pub mod kms {
     }
 
     impl KmsSurface {
-        pub fn open(path: &str) -> Result<Self> {
+        pub fn open(path: &str, low_power: bool) -> Result<Self> {
             let card = open_card(path)?;
             let res = card.resource_handles().context("read KMS resources")?;
 
@@ -724,8 +724,8 @@ pub mod kms {
             );
             let spr = spr.map(|(id, setup, _)| (id, setup));
             let lp = match conn_props.get("LP") {
-                Ok((id, _)) => Some((id, enum_value(&card, id, "ON")?, enum_value(&card, id, "LP2")?)),
-                Err(_) => None,
+                Ok((id, _)) if low_power => Some((id, enum_value(&card, id, "ON")?, enum_value(&card, id, "LP2")?)),
+                _ => None,
             };
             let conn = conn.handle();
             let s = KmsSurface {
