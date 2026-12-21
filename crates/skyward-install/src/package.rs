@@ -9,6 +9,7 @@ use crate::Refusal;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 use zip::{CompressionMethod, ZipArchive};
 
 const PAYLOAD: &str = "payload.bin";
@@ -129,11 +130,72 @@ fn text<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Result<String> {
 /// partitions could be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Phone {
-    /// ro.product.device
-    pub device: String,
+    /// What a package that says which phone it is for is checked against.
+    pub against: PhoneCheck,
     /// ro.serialno
     pub serial: String,
     pub installed: Option<Build>,
+}
+
+/// What a package that says which phones it is for is checked against: the
+/// names this phone answers to, or none where the check is left out.
+///
+/// A [`Phone`] made with no names answers to none, so a package that names
+/// a phone does not go on one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhoneCheck {
+    /// The names the phone answers to: its codename, and the names its own
+    /// builds give it, which its packages name it by.
+    Named(Vec<String>),
+    /// No check: a package goes in whatever phone it names.
+    Unchecked,
+}
+
+impl Default for PhoneCheck {
+    fn default() -> Self {
+        PhoneCheck::Named(Vec::new())
+    }
+}
+
+impl PhoneCheck {
+    /// Whether `name` is one the phone answers to, or no check is made.
+    pub fn knows(&self, name: &str) -> bool {
+        match self {
+            PhoneCheck::Named(names) => names.iter().any(|n| n == name),
+            PhoneCheck::Unchecked => true,
+        }
+    }
+
+    /// Whether a package that names `devices`, `|`-separated as its
+    /// metadata writes them, is for this phone.
+    pub fn allows(&self, devices: &str) -> bool {
+        devices.split('|').any(|name| self.knows(name.trim()))
+    }
+
+    /// The names the phone is checked by, as a log or a message says them.
+    pub fn said(&self) -> String {
+        match self {
+            PhoneCheck::Named(names) => names.join(", "),
+            PhoneCheck::Unchecked => "any phone".into(),
+        }
+    }
+}
+
+/// The names this phone answers to, for the package check: the codename and
+/// the other names its builds give it, from the device configuration the
+/// recovery carries, and `ro.product.device` as the running build gives it.
+pub fn answering() -> PhoneCheck {
+    let mut names = match std::fs::read_to_string(Path::new("/").join(skyward_config::ramdisk::CONFIG)) {
+        Ok(text) => skyward_config::names(&text).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    if let Some(device) = skyward_sys::prop("ro.product.device")
+        && !device.is_empty()
+        && !names.contains(&device)
+    {
+        names.push(device);
+    }
+    PhoneCheck::Named(names)
 }
 
 /// The installed system, from its build.prop files.
@@ -153,7 +215,7 @@ pub fn check(update: &Update, phone: &Phone) -> Result<(), Refusal> {
         return Err(Refusal::NotAb(kind.to_string()));
     }
     let devices = m.get("pre-device").unwrap_or_default();
-    if !listed(&phone.device, devices) {
+    if !phone.against.allows(devices) {
         return Err(Refusal::OtherDevice(devices.to_string()));
     }
     if let Some(serials) = m.get("serialno")
@@ -215,7 +277,7 @@ METADATA_SIZE=1024
 
     fn phone() -> Phone {
         Phone {
-            device: "ishtar".into(),
+            against: PhoneCheck::Named(vec!["ishtar".into()]),
             serial: "2674dc3e".into(),
             installed: Some(Build { timestamp: 1_778_243_655, security_patch: "2026-04-01".into() }),
         }
@@ -249,6 +311,16 @@ METADATA_SIZE=1024
     fn packages_for_other_phones_are_refused() {
         let other = METADATA_TEXT.replace("pre-device=ishtar", "pre-device=nezha");
         assert_eq!(check(&update_with(&other, PROPERTIES_TEXT), &phone()), Err(Refusal::OtherDevice("nezha".into())));
+        // A phone answers to the other names its own builds give it: OPPO's
+        // packages name it by the model code where the phone has a codename
+        // of its own.
+        let aliased = Phone { against: PhoneCheck::Named(vec!["pagani".into(), "OP60F5L1".into()]), ..phone() };
+        let by_model = METADATA_TEXT.replace("pre-device=ishtar", "pre-device=OP60F5L1");
+        assert_eq!(check(&update_with(&by_model, PROPERTIES_TEXT), &aliased), Ok(()), "the model code is a name it answers to");
+        let by_other = METADATA_TEXT.replace("pre-device=ishtar", "pre-device=PKX110");
+        assert_eq!(check(&update_with(&by_other, PROPERTIES_TEXT), &aliased), Err(Refusal::OtherDevice("PKX110".into())), "a name it does not answer to is another phone");
+        assert!(PhoneCheck::Unchecked.allows("anything"), "a check left out lets any package in");
+        assert_eq!(PhoneCheck::Named(vec!["pagani".into()]).said(), "pagani");
         let listed = METADATA_TEXT.replace("pre-device=ishtar", "pre-device=nezha|ishtar");
         assert_eq!(check(&update_with(&listed, PROPERTIES_TEXT), &phone()), Ok(()));
         let serial = format!("{METADATA_TEXT}serialno=abc|def\n");

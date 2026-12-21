@@ -670,7 +670,7 @@ fn phone(slot: Slot) -> Result<Phone> {
         _ => None,
     };
     Ok(Phone {
-        device: prop("ro.product.device").context("ro.product.device is unset")?,
+        against: package::answering(),
         serial: prop("ro.serialno").unwrap_or_default(),
         installed,
     })

@@ -73,7 +73,7 @@ fn check(metadata: &Metadata, phone: &Phone, tags: &str) -> Result<(), Refusal> 
         return Err(Refusal::NotBrick(kind.to_string()));
     }
     let devices = metadata.get("pre-device").unwrap_or_default();
-    if !devices.split('|').any(|name| name.trim() == phone.device) {
+    if !phone.against.allows(devices) {
         return Err(Refusal::OtherDevice(devices.to_string()));
     }
     match metadata.get("serialno") {
@@ -109,9 +109,10 @@ fn text<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, name: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::package::PhoneCheck;
 
     fn phone() -> Phone {
-        Phone { device: "ishtar".into(), serial: "2674dc3e".into(), installed: None }
+        Phone { against: PhoneCheck::Named(vec!["ishtar".into()]), serial: "2674dc3e".into(), installed: None }
     }
 
     fn metadata(lines: &[&str]) -> Metadata {
