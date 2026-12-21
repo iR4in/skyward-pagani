@@ -76,6 +76,22 @@
 - **装包机型多名字匹配**（`crates/skyward-install/src/package.rs::PhoneCheck`）：包里的
   `pre-device` 与「本机答得上的所有名字」比 —— `pagani`、`OP60F5L1`、`PKX110`、`ossi`，
   从镜像里的 `skyward/device.toml` 读，再补上运行中的 `ro.product.device`。
+- **保留锁屏密码**（`crates/skyward/src/ui.rs` + `settings.rs`）：口令存 `/metadata/skyward/unlock`
+  （0600，明文），开机带着它自动解密，解不开就删掉；解密页开关，设置页「安全」区能删除。
+- **下拉控制中心**（`crates/skyward-ui/src/shade.rs` + `app/shade.rs`）：状态栏往下拉出整屏面板，
+  亮度走 0.6.1 的 HLG 刻度，与设置页一致。
+- **root 模块管理**（新 crate `crates/skyward-root` + `skyward/src/modules.rs` +
+  `skyward-ui/src/app/modules.rs`）：读 Magisk / KernelSU / APatch 的模块、启停、标记移除、装 zip。
+
+### 6. 参照 AERA Recovery 插件想法做的
+
+- **设置备份**（设置页「设置备份」两行）：存 `/sdcard/Skyward/settings/<时间戳>.json`、读最新一份
+  `Settings::read` → `apply`。
+- **屏幕镜像**（`crates/skyward-net/src/mirror.rs` + `crates/skyward/src/mirror.rs`）：开机监听 8080 起，
+  每次启动取 8 位 hex 令牌；浏览器打开 `http://<地址>:<端口>/?k=<令牌>` 看画面并点击（点击回传成
+  `App::touch`）。没人看时不编码帧。
+- **设备信息页**（`crates/skyward-ui/src/device.rs`）：CPU 各核频率与占用、内存、电池（电量/状态/温度/
+  电流/电压/健康）、最热四个热区、存储、开机时长与版本，打开时每秒刷新。
 
 ## 没有搬的
 
@@ -84,7 +100,13 @@
 
 ## 验证
 
-- `cargo test --workspace` / `cargo clippy --all-targets -- -D warnings`（CI 跑，含 aarch64）
-- `skyward-preview --lang zh-CN`：354 张页面渲染，无溢出
-- 解包 CI 产物核对：`init.rc` 里无 `phoenix_recovery` 服务、原厂二进制还在、
-  `skyward/device.toml` 与源配置一致、镜像 sha256 与分区一致
+- `cargo test --locked --workspace`：**1259 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
+  （CI 还会跑 aarch64 的 `cargo ndk clippy` 与整机二进制构建）
+- `skyward-preview --lang zh-CN`：**363 张**页面渲染，exit 0、无溢出告警
+- 解包 CI 产物核对：`init.rc` 里 `phoenix_recovery` 只剩注释、原厂二进制还在、`skyward/device.toml`
+  与 `devices/pagani.toml` 一致
+- 与原厂 recovery 逐字节比对：文件头只差 `ramdisk_size`（52 539 137 → 74 370 955），原厂 705 个
+  ramdisk 文件全在，只改 5 个（`init.rc`、`prop.default`、`default.prop`、`system/bin/recovery`、
+  `system/bin/unzip`），尾部 `AVB0` footer 重新计算；镜像 104 857 600 字节 = 整分区，
+  镜像 sha256 `99a62d54ac78b20ff315ba6bf423bbbc4db1ca6cae1969683cded7b446dcad15`
+  （`a899e50` 与 `a05a569` 两次 CI 产出的镜像字节完全相同，只有文件名里的短 sha 不同）
