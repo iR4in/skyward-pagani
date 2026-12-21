@@ -586,6 +586,7 @@ disable_modules = "Zum Ausschalten aller schieben"
 install_module = "Zum Installieren schieben"
 
 [page]
+device = "Device info"
 file_server = "Dateiserver"
 mirror = "Spiegeln"
 home = "Startseite"
@@ -974,6 +975,7 @@ in_about = "Einstellungen > Über das Telefon"
 in_specs = "Einstellungen > Über das Telefon > Alle Spezifikationen"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "browser web"
 wlan = "netzwerk internet drahtlos funknetz"
 dual_boot = "zweitsystem hauptsystem systemwechsel"
@@ -1653,3 +1655,13 @@ failed = "Das Modul ließ sich nicht installieren"
 [root_modules.count]
 one = "{n} Modul"
 other = "{n} Module"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

@@ -673,6 +673,8 @@ install_module = "Slide to install"
 # What pages are called, both on the rows that open them and in their own
 # titles.
 [page]
+# The phone as it is now, with what it reads each second.
+device = "Device info"
 file_server = "File server"
 mirror = "Mirror"
 home = "Home"
@@ -1134,6 +1136,7 @@ in_specs = "Settings > About phone > All specs"
 # them in Latin ones. The English words answer in every language, so the
 # names every language borrows, such as adb and ota, are given here alone.
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "browser web webkit http"
 wlan = "wifi wlan"
 dual_boot = "dualboot multiboot linux"
@@ -1906,3 +1909,15 @@ failed = "The module couldn't be installed"
 [root_modules.count]
 one = "{n} module"
 other = "{n} modules"
+
+# The device page: what moves by the second, whichever of it the
+# kernel tells.
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

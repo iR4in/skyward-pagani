@@ -581,6 +581,7 @@ disable_modules = "滑动以全部停用"
 install_module = "滑动以安装"
 
 [page]
+device = "设备信息"
 file_server = "文件服务器"
 mirror = "镜像"
 home = "主页"
@@ -965,6 +966,7 @@ in_about = "设置 > 关于本机"
 in_specs = "设置 > 关于本机 > 全部参数与信息"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "liulanqi llq wangye wy browser web"
 wlan = "wuxianwangluo wxwl wangluo wl lianwang"
 dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"
@@ -1638,3 +1640,13 @@ installed = "模块已安装"
 failed = "模块未能安装"
 [root_modules.count]
 other = "{n} 个模块"
+
+[device]
+load = "占用率"
+core = "核心 {n}"
+memory = "内存"
+used_of = "已用 {used}，共 {total}"
+current = "电流"
+thermals = "温度区域"
+uptime = "已开机时间"
+uptime_of = "{h}小时{m}分钟"

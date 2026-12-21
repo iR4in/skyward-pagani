@@ -591,6 +591,7 @@ disable_modules = "Scorri per disattivarli tutti"
 install_module = "Scorri per installare"
 
 [page]
+device = "Device info"
 file_server = "Server di file"
 mirror = "Specchio"
 home = "Home"
@@ -983,6 +984,7 @@ in_about = "Impostazioni > Info sul telefono"
 in_specs = "Impostazioni > Info sul telefono > Tutte le specifiche"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "browser web"
 wlan = "rete internet connessione"
 dual_boot = "doppio avvio secondo sistema"
@@ -1668,3 +1670,13 @@ failed = "Non è stato possibile installare il modulo"
 one = "{n} modulo"
 many = "{n} moduli"
 other = "{n} moduli"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

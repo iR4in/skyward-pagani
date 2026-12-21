@@ -581,6 +581,7 @@ disable_modules = "Geser untuk nonaktifkan semua"
 install_module = "Geser untuk instal"
 
 [page]
+device = "Device info"
 file_server = "Server berkas"
 mirror = "Cermin"
 home = "Beranda"
@@ -965,6 +966,7 @@ in_about = "Setelan > Tentang ponsel"
 in_specs = "Setelan > Tentang ponsel > Semua spesifikasi"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "peramban browser web"
 wlan = "jaringan nirkabel internet"
 dual_boot = "sistem kedua ganda beralih"
@@ -1638,3 +1640,13 @@ installed = "Modul terpasang"
 failed = "Modul tidak dapat dipasang"
 [root_modules.count]
 other = "{n} modul"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

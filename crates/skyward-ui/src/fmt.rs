@@ -136,6 +136,17 @@ pub fn volts(uv: u64) -> String {
     format!("{:.2}V", uv as f64 / 1e6)
 }
 
+/// A frequency the kernel counts in kHz: `2419 MHz`.
+pub fn mhz(khz: u32) -> String {
+    format!("{} MHz", khz / 1000)
+}
+
+/// A current the kernel counts in µA: `+1234 mA` while it charges, `-412 mA`
+/// off the battery's own charge.
+pub fn milliamps(ua: i64) -> String {
+    format!("{:+} mA", ua / 1000)
+}
+
 /// The kernel's battery health in the language; a state it does not list
 /// shows as reported.
 pub fn health(l: Lang, h: &str) -> String {
@@ -1289,6 +1300,7 @@ mod tests {
             design: Some(5_500_000),
             full: Some(5_095_000),
             voltage: Some(4_482_000),
+            current: None,
             quick: false,
             plugged: true,
         };

@@ -140,6 +140,9 @@ pub struct State {
     /// Where the logs go: 0 for the temporary folder, 1 for internal
     /// storage.
     pub logs_to: usize,
+    /// The device page's readings, as the runtime last read them; none
+    /// until it has.
+    pub diag: Option<Diag>,
     /// What the phone's boot control holds of the slots, as the runtime
     /// last read it for the slot or reboot page, or why it could not.
     pub boot_slots: Option<Result<BootSlots, String>>,
@@ -354,6 +357,7 @@ impl Default for State {
             logs: [true; LOGS.len()],
             log_sources: LogSources::default(),
             logs_to: 0,
+            diag: None,
             boot_slots: None,
             next_slot: None,
             dual_boot: false,

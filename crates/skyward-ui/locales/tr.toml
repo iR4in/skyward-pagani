@@ -586,6 +586,7 @@ disable_modules = "Hepsini kapatmak için kaydırın"
 install_module = "Yüklemek için kaydırın"
 
 [page]
+device = "Device info"
 file_server = "Dosya sunucusu"
 mirror = "Ayna"
 home = "Ana sayfa"
@@ -974,6 +975,7 @@ in_about = "Ayarlar > Telefon hakkında"
 in_specs = "Ayarlar > Telefon hakkında > Tüm özellikler"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "tarayici web"
 wlan = "kablosuz ag internet"
 dual_boot = "cift onyukleme ikinci sistem"
@@ -1653,3 +1655,13 @@ failed = "Modül yüklenemedi"
 [root_modules.count]
 one = "{n} modül"
 other = "{n} modül"
+
+[device]
+load = "Load"
+core = "Core {n}"
+memory = "Memory"
+used_of = "{used} used of {total}"
+current = "Current"
+thermals = "Thermal zones"
+uptime = "Uptime"
+uptime_of = "{h}h {m}m"

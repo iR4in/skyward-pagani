@@ -581,6 +581,7 @@ disable_modules = "滑動以全部停用"
 install_module = "滑動以安裝"
 
 [page]
+device = "裝置資訊"
 file_server = "檔案伺服器"
 mirror = "鏡像"
 home = "主頁"
@@ -965,6 +966,7 @@ in_about = "設定 > 關於手機"
 in_specs = "設定 > 關於手機 > 全部規格與資訊"
 
 [search.keys]
+device = "device diagnostics cpu memory temperature uptime"
 browser = "liulanqi llq wangye wy browser web"
 wlan = "wuxianwangluo wxwl wangluo wl lianwang"
 dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"
@@ -1638,3 +1640,13 @@ installed = "模組已安裝"
 failed = "模組未能安裝"
 [root_modules.count]
 other = "{n} 個模組"
+
+[device]
+load = "使用率"
+core = "核心 {n}"
+memory = "記憶體"
+used_of = "已用 {used}，共 {total}"
+current = "電流"
+thermals = "溫度區域"
+uptime = "已開機時間"
+uptime_of = "{h}小時{m}分鐘"
