@@ -1,5 +1,6 @@
 use crate::app::{
-    Action, BackupAt, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
+    Action, BackupAt, BackupEnd, BackupField, BackupJob, BrowserDownloadStatus, BrowserPhase, Check, ClashChoice, Confirm, Damage, Data, Dock,
+    DownloadEnd, EraseStop, Field, FileKind, FRAME_HEIGHT, FRAME_WIDTH,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
     Menu, Missing, ModuleStage, Part, Pick, Place, Region, Rows,
     Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wanted, Wipe,
@@ -39,6 +40,7 @@ const PURPLE: Rgba = Rgba::rgb(0x77, 0x67, 0xf9);
 const SLATE: Rgba = Rgba::rgb(0x8c, 0x9d, 0xb0);
 const ORANGE: Rgba = Rgba::rgb(0xff, 0x69, 0x00);
 const RED: Rgba = Rgba::rgb(0xfa, 0x38, 0x2e);
+const TEAL: Rgba = Rgba::rgb(0x00, 0x9e, 0x96);
 
 /// What every page draws from: style, typefaces, the device readings, and
 /// what the pages hold, from the choices made on them to where the data
@@ -121,6 +123,8 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::WlanPassword => wlan_password(cx),
         Screen::WlanNetwork => wlan_network(cx),
         Screen::WlanAdd => wlan_add(cx),
+        Screen::Browser => browser(cx),
+        Screen::BrowserDownloads => browser_downloads(cx),
     }
 }
 
@@ -295,6 +299,12 @@ pub fn home_with_active(cx: &Ctx, active: Option<Screen>) -> Frame {
     if let Some(w) = &cx.state.wlan {
         rows.push(Row::new(l.pick(texts::page::WLAN)).icon(BLUE, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, w))));
         opens.push(Action::Open(Screen::Wlan));
+    }
+    // The browser that WLAN is reached over comes next, under the WLAN it
+    // needs, as the stock settings put it.
+    if cx.state.offers(Screen::Browser) {
+        rows.push(Row::new(l.pick(texts::page::BROWSER)).icon(TEAL, Icon::Globe));
+        opens.push(Action::Open(Screen::Browser));
     }
     let starts = systems_value(cx);
     if cx.state.offers(Screen::Systems) {
@@ -4433,6 +4443,346 @@ pub fn unhandled(cx: &Ctx) -> Frame {
     let y = widgets::section(&mut c, t, f, y, l.pick(texts::common::ACTIONS));
     afterwards(&mut c, t, f, l, y, true, &mut out);
     Frame { back: false, ..Frame::new(t, c, out, l.pick(texts::unhandled::TITLE), top) }
+}
+
+/// Where the browser's own controls sit: the row of them under the status
+/// bar, and the page the runtime draws under that.
+pub(crate) fn browser_bar_y(t: &Theme) -> f32 {
+    t.m.status_cy + t.m.dp(16.0)
+}
+
+pub(crate) fn browser_view_y(t: &Theme) -> f32 {
+    let m = &t.m;
+    browser_bar_y(t) + m.dp(38.0) + m.dp(4.0) + m.dp(4.0)
+}
+
+/// The browser: the address bar and the controls beside it, how far the
+/// page has come, and the page the runtime draws.
+pub fn browser(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let m = &t.m;
+    let b = &s.browser;
+    let bar_y = browser_bar_y(t);
+    let bar_h = m.dp(38.0);
+    let progress_y = bar_y + bar_h + m.dp(4.0);
+    let view_y = browser_view_y(t);
+    let full_h = (m.w as f32 * FRAME_HEIGHT as f32 / FRAME_WIDTH as f32).round() as u32;
+    // A band of the page drawn again holds nothing but the page the runtime
+    // draws: the controls above it are as they were drawn, and the picture
+    // laid over the band is the whole of what has changed.
+    let view_only = cx.band.is_some_and(|band| {
+        matches!(b.phase, BrowserPhase::Ready)
+            && b.frame.is_some()
+            && !b.keyboard_open()
+            && band.rows.0 >= view_y as u32
+            && band.rows.1 <= (view_y as u32 + full_h).min(m.h)
+    });
+
+    let mut c = page(cx);
+    let mut out = Vec::new();
+    let title = l.pick(texts::page::BROWSER);
+
+    let kb_top = if b.keyboard_open() {
+        let enter = if b.editing_url { l.pick(texts::browser::GO) } else { l.pick(texts::keyboard::ENTER) };
+        keyboard_hits(&mut c, t, f, s, enter, &mut out)
+    } else {
+        m.h as f32
+    };
+
+    let pad = m.dp(8.0);
+    let gap = m.dp(4.0);
+    let btn_w = m.dp(31.0);
+    let radius = m.dp(10.0);
+    let label_px = m.dp(13.0);
+
+    // The controls beside the address field, from both ends of the row: to
+    // leave the browser, back, forward, reload or stop, the downloads, and
+    // the keyboard that types into the page.
+    let loading = b.progress > 0 && b.progress < 100;
+    let downloading = b.active_downloads() > 0;
+    let exit_r = Rect::new(pad, bar_y, btn_w, bar_h);
+    let back_r = Rect::new(exit_r.x + btn_w + gap, bar_y, btn_w, bar_h);
+    let fwd_r = Rect::new(back_r.x + btn_w + gap, bar_y, btn_w, bar_h);
+    let kb_r = Rect::new(m.w as f32 - pad - btn_w, bar_y, btn_w, bar_h);
+    let dl_r = Rect::new(kb_r.x - gap - btn_w, bar_y, btn_w, bar_h);
+    let reload_r = Rect::new(dl_r.x - gap - btn_w, bar_y, btn_w, bar_h);
+    let url_x = fwd_r.x + btn_w + gap;
+    let url_w = (reload_r.x - gap - url_x).max(m.dp(60.0));
+    let url_r = Rect::new(url_x, bar_y, url_w, bar_h);
+
+    if !view_only {
+        let draw_btn = |c: &mut Canvas, r: Rect, txt: &str, active: bool| {
+            let bg = if active { t.pal.accent } else { t.pal.card };
+            let fg = if active { Rgba::rgb(255, 255, 255) } else { t.pal.text };
+            c.fill_round_rect(r.x, r.y, r.w, r.h, radius, bg);
+            c.text_center_in(&f.label, txt, r.x + r.w / 2.0, r.y + r.h / 2.0, label_px, fg, r.w - m.dp(4.0));
+        };
+        // Some of the controls are drawn rather than set in a character: the
+        // typeface carries no arrow into a tray, no ring running back round,
+        // and no keyboard sign, so each is put together from the strokes the
+        // canvas has.
+        let draw_icon = |c: &mut Canvas, r: Rect, glyph: &dyn Fn(&mut Canvas, f32, f32, f32, Rgba), active: bool| {
+            let bg = if active { t.pal.accent } else { t.pal.card };
+            let fg = if active { Rgba::rgb(255, 255, 255) } else { t.pal.text };
+            c.fill_round_rect(r.x, r.y, r.w, r.h, radius, bg);
+            glyph(c, r.x + r.w / 2.0, r.y + r.h / 2.0, m.dp(7.0), fg);
+        };
+        // A solid arrow pointing down into a tray: the downloads. The head
+        // is a triangle filled row by row, narrowing to its tip, over a bar
+        // for the shaft.
+        let into_tray = |c: &mut Canvas, cx: f32, cy: f32, s: f32, fg: Rgba| {
+            let bar_w = (s * 0.42).max(2.0);
+            let head_w = s * 1.25;
+            let head_h = s * 0.72;
+            let top = cy - s;
+            let head_top = cy + s * 0.02;
+            // The shaft, from the top down into the head.
+            c.fill_rect(cx - bar_w / 2.0, top, bar_w, head_top - top + 1.0, fg);
+            // The head, one row at a time so it narrows to the tip.
+            let rows = head_h.ceil().max(1.0);
+            for i in 0..rows as u32 {
+                let at = i as f32 + 0.5;
+                let w = head_w * (1.0 - at / rows);
+                if w > 0.5 {
+                    c.fill_rect(cx - w / 2.0, head_top + i as f32, w, 1.0, fg);
+                }
+            }
+            // The tray it falls into, open at the top.
+            let t = (s * 0.24).max(1.5);
+            c.line(cx - s * 0.85, cy + s * 0.45, cx - s * 0.85, cy + s * 0.85, t, fg);
+            c.line(cx - s * 0.85, cy + s * 0.85, cx + s * 0.85, cy + s * 0.85, t, fg);
+            c.line(cx + s * 0.85, cy + s * 0.85, cx + s * 0.85, cy + s * 0.45, t, fg);
+        };
+        // A ring that runs round and ends in an arrowhead: the reload. The
+        // ring leaves a gap where the head stands, so the head is read on
+        // its own and never lies across the ring.
+        let round_again = |c: &mut Canvas, cx: f32, cy: f32, s: f32, fg: Rgba| {
+            let t = (s * 0.26).max(1.5);
+            let r = s * 0.72;
+            // From just past the head, clockwise all the way round to it,
+            // leaving a gap of a sixth of a turn for the head.
+            let start = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU / 6.0;
+            let sweep = std::f32::consts::TAU * 5.0 / 6.0;
+            c.stroke_arc(cx, cy, r, start, sweep, t, fg);
+            // The head, at the end of the ring: a tip leading along the way
+            // the ring runs, and two wings trailing back from it, kept
+            // inside the ring's own width so none of it lies over the ring.
+            let end = start + sweep;
+            let (ex, ey) = (cx + r * end.cos(), cy + r * end.sin());
+            let (tx, ty) = (-end.sin(), end.cos());
+            let (nx, ny) = (end.cos(), end.sin());
+            let tip = (ex + tx * s * 0.34, ey + ty * s * 0.34);
+            let back = |side: f32| (ex - tx * s * 0.10 + nx * s * 0.30 * side, ey - ty * s * 0.10 + ny * s * 0.30 * side);
+            c.line(back(1.0).0, back(1.0).1, tip.0, tip.1, t, fg);
+            c.line(back(-1.0).0, back(-1.0).1, tip.0, tip.1, t, fg);
+        };
+        // A square standing for the load under way, which stops it.
+        let stop_square = |c: &mut Canvas, cx: f32, cy: f32, s: f32, fg: Rgba| {
+            let side = s * 0.95;
+            c.fill_round_rect(cx - side / 2.0, cy - side / 2.0, side, side, s * 0.16, fg);
+        };
+        // A board of keys with a space bar along the bottom: the keyboard.
+        // The keys stand clear of the frame by the same gap they leave
+        // between one another, so they read as a grid and not as a texture.
+        let keys_of = |c: &mut Canvas, cx: f32, cy: f32, s: f32, fg: Rgba| {
+            // The frame: wider than it is tall, as a keyboard is.
+            let (hw, hh) = (s * 1.30, s * 0.85);
+            let t = (s * 0.17).max(1.5);
+            c.stroke_round_rect(cx - hw, cy - hh, hw * 2.0, hh * 2.0, s * 0.30, t, fg);
+            // The room the keys have, inside the frame's own width.
+            let pad = s * 0.13;
+            let (uw, uh) = (2.0 * (hw - t / 2.0 - pad), 2.0 * (hh - t / 2.0 - pad));
+            // Three rows of keys of one height, parted by one gap.
+            let g = s * 0.13;
+            let kh = (uh - 2.0 * g) / 3.0;
+            let top = cy - uh / 2.0;
+            let kr = (kh * 0.30).min(s * 0.10);
+            // The two rows of letter keys, four across each.
+            let kw = (uw - 3.0 * g) / 4.0;
+            for row in 0..2 {
+                for i in 0..4 {
+                    c.fill_round_rect(cx - uw / 2.0 + i as f32 * (kw + g), top + row as f32 * (kh + g), kw, kh, kr, fg);
+                }
+            }
+            // The space bar: two keys and the gap they leave, set in the
+            // middle of the last row.
+            let sw = kw * 2.0 + g;
+            c.fill_round_rect(cx - sw / 2.0, top + 2.0 * (kh + g), sw, kh, kr, fg);
+        };
+
+        draw_btn(&mut c, exit_r, "×", false);
+        draw_btn(&mut c, back_r, "<", false);
+        draw_btn(&mut c, fwd_r, ">", false);
+        if loading {
+            draw_icon(&mut c, reload_r, &stop_square, false);
+        } else {
+            draw_icon(&mut c, reload_r, &round_again, false);
+        }
+        draw_icon(&mut c, dl_r, &into_tray, downloading);
+        draw_icon(&mut c, kb_r, &keys_of, b.web_keyboard);
+
+        c.fill_round_rect(url_r.x, url_r.y, url_r.w, url_r.h, radius, t.pal.search);
+        let url_text = if b.editing_url {
+            b.url_draft.as_str()
+        } else if b.url.is_empty() {
+            l.pick(texts::browser::URL_HINT)
+        } else {
+            b.url.as_str()
+        };
+        let url_color = if b.editing_url || !b.url.is_empty() { t.pal.text } else { t.pal.placeholder };
+        c.text_vc(&f.body, url_text, url_r.x + m.dp(10.0), url_r.y + url_r.h / 2.0, m.dp(13.0), url_color, Some(url_r.w - m.dp(20.0)));
+    }
+
+    out.extend([
+        Hit { rect: exit_r, action: Action::Back },
+        Hit { rect: back_r, action: Action::BrowserBack },
+        Hit { rect: fwd_r, action: Action::BrowserForward },
+        Hit { rect: url_r, action: Action::BrowserEditUrl },
+        Hit { rect: reload_r, action: Action::BrowserReload },
+        Hit { rect: dl_r, action: Action::Open(Screen::BrowserDownloads) },
+        Hit { rect: kb_r, action: Action::BrowserKeyboard },
+    ]);
+
+    if loading && !view_only {
+        let fill_w = (m.w as f32 * (f32::from(b.progress) / 100.0)).max(m.dp(12.0));
+        c.fill_rect(0.0, progress_y, fill_w, m.dp(2.5), t.pal.accent);
+    }
+
+    // Whatever the keyboard leaves of the page the runtime draws.
+    let avail_h = (kb_top - view_y).max(0.0);
+
+    match &b.phase {
+        BrowserPhase::Ready if b.frame.is_some() => {
+            let rgba = b.frame.as_ref().expect("checked above");
+            let vis_dst_h = (avail_h as u32).min(full_h);
+            if vis_dst_h > 0 {
+                // Only the rows of the picture that show are laid on the
+                // screen: the rest of the page is under the keyboard.
+                let vis_src_h =
+                    (((u64::from(vis_dst_h) * u64::from(FRAME_HEIGHT)) / u64::from(full_h)).clamp(1, u64::from(FRAME_HEIGHT))) as u32;
+                let byte_len = (FRAME_WIDTH * vis_src_h * 4) as usize;
+                if rgba.len() >= byte_len {
+                    c.blit_rgba(0, view_y as i32, m.w, vis_dst_h, FRAME_WIDTH, vis_src_h, &rgba[..byte_len]);
+                    out.push(Hit { rect: Rect::new(0.0, view_y, m.w as f32, vis_dst_h as f32), action: Action::BrowserViewport });
+                }
+            }
+        }
+        BrowserPhase::Failed(why) => {
+            let y = widgets::progress_card(&mut c, t, f, view_y + m.dp(24.0), l.pick(texts::browser::FAILED), why, None);
+            let btn = widgets::button(&mut c, t, f, y + m.dp(16.0), l.pick(texts::common::TRY_AGAIN));
+            out.push(Hit { rect: btn, action: Action::BrowserRetry });
+        }
+        // The runtime is still on its way: how far it has come, and how much
+        // of that there is to go.
+        phase => {
+            let (detail, share) = match phase {
+                BrowserPhase::Downloading { done, total } => {
+                    let said = texts::browser::downloading(l, fmt::bytes(*done), fmt::bytes(*total));
+                    (said, (*total > 0).then(|| (*done as f32 / *total as f32).clamp(0.0, 1.0)))
+                }
+                BrowserPhase::Unpacking { done, total } => {
+                    let said = texts::browser::unpacking(l, fmt::bytes(*done), fmt::bytes(*total));
+                    (said, (*total > 0).then(|| (*done as f32 / *total as f32).clamp(0.0, 1.0)))
+                }
+                BrowserPhase::Starting | BrowserPhase::Ready => (l.pick(texts::browser::STARTING).to_string(), None),
+                BrowserPhase::Idle | BrowserPhase::Checking => (l.pick(texts::browser::CHECKING).to_string(), None),
+                BrowserPhase::Failed(_) => unreachable!("handled above"),
+            };
+            widgets::progress_card(&mut c, t, f, view_y + m.dp(24.0), title, &detail, share);
+        }
+    }
+
+    Frame { back: false, header: false, ..Frame::new(t, c, out, title, 0.0) }
+}
+
+/// What the browser downloaded, how far each download came, and what can be
+/// done with them.
+pub fn browser_downloads(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let mut out = Vec::new();
+    let title = l.pick(texts::page::BROWSER_DOWNLOADS);
+
+    // Where the files go, and the way into the folder they go in, once
+    // internal storage is open to show them.
+    let folder_sub = if s.data.storage_open() { "/sdcard/Download/Skyward" } else { l.pick(texts::browser::DOWNLOADS_DECRYPT_HINT) };
+    let mut first_rows = vec![Row::new(l.pick(texts::browser::DOWNLOADS_OPEN_FOLDER)).icon(BLUE, Icon::Folder).subtitle(folder_sub)];
+    let mut first_actions = vec![Action::BrowserOpenDownloadsDir];
+    if s.browser.has_clearable_downloads() {
+        first_rows.push(Row::new(l.pick(texts::browser::DOWNLOADS_CLEAR)).trail(Trail::None));
+        first_actions.push(Action::BrowserClearDownloads);
+    }
+    let header = widgets::list(&mut c, t, f, top, &first_rows);
+    out.extend(hits(&header.rows, &first_actions));
+    let mut y = header.bottom;
+
+    if s.browser.downloads.is_empty() {
+        let empty = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::browser::DOWNLOADS_EMPTY)).trail(Trail::None)]);
+        y = widgets::footnote(&mut c, t, f, empty.bottom, l.pick(texts::browser::DOWNLOADS_EMPTY_HINT));
+        return Frame::new(t, fit(c, t, y), out, title, top);
+    }
+
+    // Each file still being fetched: how far it has come, and the control
+    // that stops it.
+    for item in s.browser.downloads.iter().filter(|d| matches!(d.status, BrowserDownloadStatus::Downloading)) {
+        let received = fmt::file_size(item.received_kib.saturating_mul(1024));
+        let detail = if item.total_kib > 0 {
+            format!("{}% · {received} / {}", item.percent, fmt::file_size(item.total_kib.saturating_mul(1024)))
+        } else {
+            format!("{}% · {received}", item.percent)
+        };
+        let share = Some((f32::from(item.percent) / 100.0).clamp(0.0, 1.0));
+        y = widgets::progress_card(&mut c, t, f, y + t.m.card_gap, &item.name, &detail, share);
+        let stop = widgets::list(
+            &mut c,
+            t,
+            f,
+            y + t.m.card_gap,
+            &[Row::new(l.pick(texts::browser::DOWNLOAD_CANCEL)).tint(t.pal.danger).trail(Trail::None)],
+        );
+        out.extend(hits(&stop.rows, &[Action::BrowserCancelDownload(item.id)]));
+        y = stop.bottom;
+    }
+
+    // And each one that has ended, as it ended.
+    let ended: Vec<(String, String, bool)> = s
+        .browser
+        .downloads
+        .iter()
+        .filter(|d| !matches!(d.status, BrowserDownloadStatus::Downloading))
+        .map(|d| {
+            let size_kib = d.total_kib.max(d.received_kib);
+            let state = match &d.status {
+                BrowserDownloadStatus::Finished if size_kib > 0 => {
+                    format!("{} · {}", l.pick(texts::browser::DOWNLOAD_DONE), fmt::file_size(size_kib.saturating_mul(1024)))
+                }
+                BrowserDownloadStatus::Finished => l.pick(texts::browser::DOWNLOAD_DONE).to_string(),
+                BrowserDownloadStatus::Cancelled => l.pick(texts::browser::DOWNLOAD_STATE_CANCELLED).to_string(),
+                BrowserDownloadStatus::Failed(err) => texts::browser::download_failed(l, err),
+                BrowserDownloadStatus::Downloading => unreachable!("fetched above"),
+            };
+            let failed = matches!(d.status, BrowserDownloadStatus::Failed(_));
+            (d.name.clone(), state, failed)
+        })
+        .collect();
+    // A file the browser did not name stands under the page's own name.
+    let rows: Vec<Row> = ended
+        .iter()
+        .map(|(name, state, failed)| {
+            let title = if name.is_empty() { title } else { name.as_str() };
+            let row = Row::new(title).subtitle(state.as_str()).trail(Trail::None);
+            match failed {
+                true => row.tint(t.pal.danger),
+                false => row,
+            }
+        })
+        .collect();
+    if !rows.is_empty() {
+        y = widgets::list(&mut c, t, f, y + t.m.card_gap, &rows).bottom;
+    }
+
+    Frame::new(t, fit(c, t, y), out, title, top)
 }
 
 #[cfg(test)]

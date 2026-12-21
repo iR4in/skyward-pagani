@@ -41,6 +41,7 @@ use std::collections::BTreeSet;
 mod act;
 mod backup;
 mod brightness;
+mod browser;
 mod decrypt;
 mod draw;
 mod editing;
@@ -74,6 +75,7 @@ mod wlan;
 
 pub use backup::*;
 pub use brightness::*;
+pub use browser::*;
 pub use decrypt::*;
 pub use entry::*;
 pub use filesystem::*;
@@ -228,6 +230,11 @@ pub enum Screen {
     /// A network added by hand: its name, how it is protected and its
     /// password, typed on the screen's keyboard.
     WlanAdd,
+    /// The web: an address bar, the page the browser draws, and the keys
+    /// that type into a field of it.
+    Browser,
+    /// What the browser downloaded, and how far each download came.
+    BrowserDownloads,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -500,6 +507,23 @@ pub enum Action {
     StopSkywardUpdate,
     /// A control whose work is not wired up yet; touching it says so.
     Unavailable(&'static str),
+    /// The browser's back and forward, its reload, its address bar, and the
+    /// keyboard that types into it or into the page.
+    BrowserBack,
+    BrowserForward,
+    BrowserReload,
+    BrowserEditUrl,
+    BrowserKeyboard,
+    /// Try the browser's runtime again, after it did not come up.
+    BrowserRetry,
+    /// A touch on the page the browser draws, which is passed on to it.
+    BrowserViewport,
+    /// Stop fetching the file the download with this id is.
+    BrowserCancelDownload(u32),
+    /// Clear away the files the browser is not fetching any more.
+    BrowserClearDownloads,
+    /// Open the folder the browser saves what it downloads into.
+    BrowserOpenDownloadsDir,
 }
 
 /// What a finger on the glass does, in screen pixels: the finger by the
@@ -769,6 +793,15 @@ pub enum Effect {
     InstallModule { place: Place, path: String, script: bool },
     /// Stop installing the module under way, leaving nothing of it behind.
     StopModuleInstall,
+
+    /// Start the browser: its runtime looked for, fetched and unpacked,
+    /// then the browser itself, telling how far it comes with
+    /// [`App::browser_phase`] and the rest of its like.
+    StartBrowser,
+    /// Leave the browser, stopping it and what it has under way.
+    StopBrowser,
+    /// What the browser is asked to do with the page it shows.
+    Browser(BrowserCmd),
 }
 
 enum Drag {
@@ -814,6 +847,9 @@ enum Drag {
     /// the cursor next moves on a character that way.
     Caret { field: widgets::TextBox, x: f32, past: Option<bool>, next: u64 },
     Pattern,
+    /// Dragging over the page the browser draws: the rectangle it fills on
+    /// the screen, and where the last point passed on to the browser was.
+    BrowserView { rect: Rect, last: (i32, i32) },
     /// A finger that landed just after the panel lit; nothing it does
     /// counts until it lifts.
     Waking,

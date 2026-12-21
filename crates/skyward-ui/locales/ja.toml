@@ -610,6 +610,9 @@ relabel = "SELinux コンテキストを修復"
 filesystems = "ファイルシステム"
 root_modules = "モジュール"
 
+browser = "ブラウザー"
+browser_downloads = "ダウンロード"
+
 [home]
 tap_to_see_why = "タップして原因を表示"
 no_second_system = "セカンドシステムなし"
@@ -954,6 +957,7 @@ in_about = "設定 > デバイス情報"
 in_specs = "設定 > デバイス情報 > すべての仕様"
 
 [search.keys]
+browser = "burauza web"
 wlan = "waifai nettowaku musen"
 dual_boot = "dyuarubuto duarubuto sekandoshisutemu kirikae"
 install = "insutoru furasshu yaku"
@@ -1565,6 +1569,27 @@ after_keeping = "システムは初回起動時と同じように初期設定さ
 title = "リクエストを処理できません"
 request = "リクエスト"
 note = "Skyward はこのリクエストに対応しておらず、このデバイスには何も変更を加えていません。"
+
+[browser]
+checking = "ブラウザー環境を確認しています"
+downloading = "ブラウザー環境をダウンロード中 ({done} / {total})"
+unpacking = "ブラウザー環境を展開中 ({done} / {total})"
+starting = "ブラウザーを起動しています"
+failed = "ブラウザーを起動できません"
+url_hint = "URL を入力"
+go = "移動"
+download_started = "{name} をダウンロード中"
+download_finished = "{name} を保存しました"
+download_failed = "ダウンロード失敗: {error}"
+download_cancelled = "{name} をキャンセルしました"
+downloads_empty = "ダウンロードはまだありません"
+downloads_empty_hint = "ブラウザーでダウンロードしたファイルがここに表示され、復号後は /sdcard/Download/Skyward に保存されます。"
+downloads_open_folder = "ダウンロードフォルダーを開く"
+downloads_decrypt_hint = "保存先を開くにはストレージを復号してください"
+downloads_clear = "完了した項目を消去"
+download_cancel = "ダウンロードを中止"
+download_done = "保存済み"
+download_state_cancelled = "キャンセル済み"
 
 [choose]
 title = "ファイルを選択"

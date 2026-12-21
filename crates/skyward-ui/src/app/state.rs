@@ -284,6 +284,9 @@ pub struct State {
     pub skyward_job: Option<SkywardJob>,
     /// How fast data went over the network joined in the last second.
     pub traffic: Traffic,
+    /// The browser: how far its runtime has come, the page it shows, where
+    /// it is, and what it downloaded.
+    pub browser: BrowserState,
 }
 
 impl Default for State {
@@ -400,6 +403,7 @@ impl Default for State {
             skyward_check: SkywardCheck::Idle,
             skyward_job: None,
             traffic: Traffic::default(),
+            browser: BrowserState::default(),
         }
     }
 }
@@ -567,12 +571,13 @@ impl State {
         [EditAct::Find, EditAct::Goto, EditAct::SelectAll].into_iter().chain(paste).collect()
     }
 
-    /// Whether the phone has the page `screen`: the WLAN page where the
-    /// recovery brings the phone's WLAN up, and updating Skyward where the
-    /// phone also keeps its recovery in a partition of each slot.
+    /// Whether the phone has the page `screen`: the WLAN page, and the
+    /// browser the WLAN is reached over, where the recovery brings the
+    /// phone's WLAN up, and updating Skyward where the phone also keeps its
+    /// recovery in a partition of each slot.
     pub fn offers(&self, screen: Screen) -> bool {
         match screen {
-            Screen::Wlan => self.wlan.is_some(),
+            Screen::Wlan | Screen::Browser => self.wlan.is_some(),
             Screen::SkywardUpdate => self.wlan.is_some() && self.recovery_partitions,
             Screen::Systems => self.dual_boot,
             _ => true,
