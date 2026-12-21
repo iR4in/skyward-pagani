@@ -264,6 +264,38 @@ impl Canvas {
         }
     }
 
+    /// Copy an `src_w` × `src_h` RGBA picture over the rectangle at (`x`,
+    /// `y`) `dst_w` × `dst_h` big, each pixel of the rectangle taking the
+    /// one it stands over: the page the browser's runtime draws, laid on
+    /// the part of the screen it fills. The picture is scaled by however
+    /// much smaller the rectangle is than it, and what lies past the rows
+    /// or columns this canvas holds is left out, so a page drawn again a
+    /// band at a time writes only that band.
+    pub fn blit_rgba(&mut self, x: i32, y: i32, dst_w: u32, dst_h: u32, src_w: u32, src_h: u32, src: &[u8]) {
+        if dst_w == 0 || dst_h == 0 || src_w == 0 || src_h == 0 {
+            return;
+        }
+        self.covered(x as f32, y as f32, dst_w as f32, dst_h as f32);
+        let (x0, x1) = self.columns(x.max(0), x + dst_w as i32);
+        let (y0, y1) = self.rows(y.max(0), y + dst_h as i32);
+        if x0 >= x1 {
+            return;
+        }
+        let stride = src_w as usize * 4;
+        for row in y0..y1 {
+            let sy = ((row - y) as u32 * src_h / dst_h).min(src_h - 1) as usize;
+            let from = sy * stride;
+            let to = self.at(x0, row);
+            for col in x0..x1 {
+                let sx = ((col - x) as u32 * src_w / dst_w).min(src_w - 1) as usize;
+                let (s, d) = (from + sx * 4, to + (col - x0) as usize * 4);
+                if s + 4 <= src.len() {
+                    self.data[d..d + 4].copy_from_slice(&src[s..s + 4]);
+                }
+            }
+        }
+    }
+
     /// The rows of `y0..y1` this canvas holds.
     #[inline]
     fn rows(&self, y0: i32, y1: i32) -> (i32, i32) {
@@ -1476,6 +1508,23 @@ mod tests {
         assert_eq!(dst.data[at(3, 1)..at(3, 1) + 4], [90, 120, 150, 255]);
         assert_eq!(dst.data[at(4, 2)..at(4, 2) + 4], [90, 120, 150, 255]);
         assert_eq!(dst.data[at(5, 2)], 0);
+    }
+
+    #[test]
+    fn a_picture_laid_on_a_page_is_scaled_and_kept_to_the_rows_the_page_holds() {
+        // A 2 × 2 picture of four greys, laid on a 4 × 4 rectangle: each
+        // grey takes the quarter it stands over.
+        let src = [10u8, 10, 10, 255, 20, 20, 20, 255, 30, 30, 30, 255, 40, 40, 40, 255];
+        let mut c = Canvas::filled(4, 4, Rgba::rgb(0, 0, 0));
+        c.blit_rgba(0, 0, 4, 4, 2, 2, &src);
+        assert_eq!(row_greys(&c, 0), [10, 10, 20, 20]);
+        assert_eq!(row_greys(&c, 3), [30, 30, 40, 40]);
+
+        // A page drawn again a band at a time writes that band's rows and
+        // no others.
+        let mut lower = Canvas::band(4, 4, 2..4, 0..4, Rgba::rgb(0, 0, 0));
+        lower.blit_rgba(0, 0, 4, 4, 2, 2, &src);
+        assert_eq!(lower.data.chunks(16).map(|row| row[0]).collect::<Vec<_>>(), [30, 30], "the rows of the band take theirs of the picture");
     }
 }
 

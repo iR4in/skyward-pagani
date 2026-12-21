@@ -147,6 +147,11 @@ impl App {
         let l = self.state.lang;
         match screen {
             Screen::Mount => self.state.mount_failure = None,
+            // Leaving the browser stops it, and what it has under way.
+            Screen::Browser => {
+                self.state.browser.reset_session();
+                fx.push(Effect::StopBrowser);
+            }
             // A slot picked and not switched to is put down.
             Screen::Slot => self.state.next_slot = None,
             // So is a system; the page stays while the boot partitions are
@@ -405,6 +410,19 @@ impl App {
                 vec![Effect::CheckSkyward]
             }
             Screen::Wlan if self.state.wlan.as_ref().is_some_and(|w| w.power == Power::On) => vec![Effect::ScanWlan],
+            // The browser's runtime is looked for, and fetched where it is
+            // not, as its page opens; one already come up is gone on with,
+            // as the page it was on comes back from the list of downloads.
+            Screen::Browser => {
+                self.state.browser.editing_url = false;
+                self.state.browser.web_keyboard = false;
+                if matches!(self.state.browser.phase, BrowserPhase::Idle | BrowserPhase::Failed(_)) {
+                    self.state.browser.phase = BrowserPhase::Checking;
+                    vec![Effect::StartBrowser]
+                } else {
+                    Vec::new()
+                }
+            }
             _ => Vec::new(),
         }
     }
