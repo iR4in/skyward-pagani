@@ -738,6 +738,7 @@ flash_skyward_again = "自动重新刷入 Skyward"
 flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆盖的 recovery 分区将重新刷入 Skyward。"
 
 [install.title]
+from_virtual_sd = "从虚拟 SD 卡安装"
 from_computer = "通过电脑安装"
 from_storage = "从内部存储安装"
 from_usb_drive = "从 U 盘安装"
@@ -747,6 +748,10 @@ security_update = "安装安全更新"
 rescue = "救援模式"
 
 [place]
+virtual_sd_missing = "虚拟 SD 卡未挂载"
+virtual_sd_choose = "选择虚拟 SD 卡中的更新包或镜像"
+virtual_sd_note = "两个系统都可读写"
+virtual_sd = "虚拟 SD 卡"
 storage = "内部存储"
 usb_drive = "U 盘"
 
@@ -1029,6 +1034,7 @@ delete = "删除备份"
 ask_delete = "删除该备份？删除后无法恢复。"
 
 [backup.job]
+saved_to_virtual_sd = "已保存到虚拟 SD 卡的 Skyward/backups/{name}"
 backing_up = "正在备份"
 backing_up_part = "正在备份 {name}"
 backing_up_share = "正在备份 {p}%"

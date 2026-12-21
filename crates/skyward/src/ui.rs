@@ -40,7 +40,7 @@ use skyward_ui::app::{
     App, Asked, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
     FileRow, FileTask, FolderRefused, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
     Missing, MountFailure, NotUnlocked, Part, PartKind, PartStop, Place, RenameRefused, Screen, Shot, SkywardEnd, SkywardStage, Target,
-    Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE,
+    Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE, VIRTUAL_SD,
 };
 use skyward_ui::fmt::TimeZone;
 use skyward_ui::settings::{Keeper, Kept};
@@ -182,8 +182,12 @@ fn normal_max(max: u32) -> Result<u32> {
     Ok((f64::from(max) * f64::from(normal) / f64::from(full)).round() as u32)
 }
 
-/// Leave recovery for the chosen target.
+/// Leave recovery for the chosen target. The virtual SD card is given back
+/// first, so the system that mounts it next finds it as it was left.
 fn power(target: Target) -> Result<()> {
+    if let Err(e) = crate::virtualsd::unmount_card() {
+        skyward_sys::kmsg(&format!("virtual SD card not given back: {e:#}"))?;
+    }
     skyward_sys::power(match target {
         Target::System => Power::System,
         Target::Recovery => Power::Recovery,
@@ -199,7 +203,7 @@ fn power(target: Target) -> Result<()> {
 /// of files in.
 struct Transfer {
     service: skyward_mtp::Service,
-    offered: bool,
+    offered: (bool, bool),
     zone: TimeZone,
 }
 
@@ -216,18 +220,33 @@ impl Transfer {
         };
         let service = skyward_mtp::Service::start(device, zone.clone())?;
         skyward_sys::usb::set_mtp(true);
-        Ok(Transfer { service, offered: false, zone: zone.clone() })
+        Ok(Transfer { service, offered: (false, false), zone: zone.clone() })
     }
 
     /// Offer internal storage, named for the computer in `lang`, or take it
     /// back. Once this returns, nothing the computer had under way in it
     /// goes on.
-    fn offer(&mut self, offer: bool, lang: Lang) -> Result<()> {
-        if offer != self.offered {
-            let description = skyward_ui::fmt::storage_name(lang).into();
-            let storage = offer.then(|| skyward_mtp::Storage { top: PathBuf::from(skyward_crypto::data::SDCARD), description });
-            self.service.offer(storage)?;
-            self.offered = offer;
+    /// Offer `internal` storage and, while it is mounted, the virtual SD
+    /// `card`, named for the computer in `lang`, or take them back. The card
+    /// can be offered while internal storage is still locked.
+    fn offer(&mut self, internal: bool, card: bool, lang: Lang) -> Result<()> {
+        let wanted = (internal, card);
+        if wanted != self.offered {
+            let mut storages = Vec::new();
+            if internal {
+                storages.push(skyward_mtp::Storage {
+                    top: PathBuf::from(skyward_crypto::data::SDCARD),
+                    description: skyward_ui::fmt::storage_name(lang).into(),
+                });
+            }
+            if card {
+                storages.push(skyward_mtp::Storage {
+                    top: PathBuf::from(VIRTUAL_SD),
+                    description: skyward_ui::fmt::virtual_sd_name(lang).into(),
+                });
+            }
+            self.service.offer(storages)?;
+            self.offered = wanted;
         }
         Ok(())
     }
@@ -247,7 +266,7 @@ impl Transfer {
 /// work can start, which the page is told otherwise.
 fn withhold(transfer: &mut Option<Transfer>, app: &mut App, now: u64) -> Result<bool> {
     let Some(t) = transfer else { return Ok(true) };
-    match t.offer(false, app.state.lang) {
+    match t.offer(false, false, app.state.lang) {
         Ok(()) => Ok(true),
         Err(e) => {
             skyward_sys::kmsg(&format!("file transfer kept internal storage: {e:#}"))?;
@@ -355,6 +374,7 @@ fn in_place(place: Place, path: &str) -> PathBuf {
     let top = match place {
         Place::Storage => Path::new(skyward_crypto::data::SDCARD),
         Place::UsbDrive => Path::new(USB_DRIVE),
+        Place::VirtualSd => Path::new(VIRTUAL_SD),
     };
     if path.is_empty() {
         top.to_path_buf()
@@ -705,6 +725,12 @@ fn ownership(into: &Path) -> Result<Ownership> {
         return Ok(Ownership::Kept);
     }
     let real = fs::canonicalize(into).with_context(|| format!("find {}", into.display()))?;
+    // The virtual SD card of the multi-system toolbox is read and written by
+    // both systems as shared storage: whatever the file came from had, what
+    // is made there takes as an owner every account, and the folder's mode.
+    if real.starts_with(VIRTUAL_SD) {
+        return Ok(Ownership::Shared);
+    }
     let shared = [data::SHARED_STORAGE, data::SDCARD].iter().any(|s| real.starts_with(s));
     Ok(if shared { Ownership::Shared } else { Ownership::Folder })
 }
@@ -1486,6 +1512,25 @@ impl<'a> Pages<'a> {
         // WLAN has an address.
         crate::fileserver::start(skyward_crypto::data::SDCARD);
         app.set_file_server(crate::fileserver::port());
+        // The virtual SD card the multi-system toolbox keeps in a partition
+        // of the phone's own: both its systems and this recovery read and
+        // write it. A phone without that partition, or one whose card does
+        // not mount this start, offers no place for it and says so only in
+        // the kernel log.
+        match crate::virtualsd::mount_card() {
+            Ok(Some(at)) => {
+                skyward_sys::kmsg(&format!("the virtual SD card is mounted on {}", at.display()))?;
+                app.state.virtual_sd = true;
+                app.state.virtual_sd_free = skyward_block::mount::space(&at).ok().map(|space| space.free);
+            }
+            Ok(None) => {}
+            Err(e) => skyward_sys::kmsg(&format!("the virtual SD card is not mounted: {e:#}"))?,
+        }
+        // A backup is never sent to a card this start does not have, even
+        // where the start before was told to send one there.
+        if app.state.backup_to == Place::VirtualSd && !app.state.virtual_sd {
+            app.state.backup_to = Place::Storage;
+        }
         // The settings kept from the starts before, read before the port came
         // up, are back before the first frame, and before file transfer
         // starts with its switch and the time zone. The pages speak the
@@ -2759,7 +2804,7 @@ impl Pages<'_> {
             Some(t) if !t.service.running() => Err(anyhow!("the file transfer service ended")),
             Some(t) => {
                 let offer = self.app.state.data.storage_open() && self.eraser.is_none() && self.installer.is_none();
-                t.offer(offer, self.app.state.lang).and_then(|()| {
+                t.offer(offer, self.app.state.virtual_sd, self.app.state.lang).and_then(|()| {
                     if &t.zone != self.app.state.zone() {
                         t.zone = self.app.state.zone().clone();
                         t.service.set_zone(t.zone.clone())?;

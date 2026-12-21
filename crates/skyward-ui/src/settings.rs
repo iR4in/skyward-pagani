@@ -19,6 +19,7 @@ const PARTS: [&str; 5] = ["boot", "system", "data", "media", "modem"];
 /// Where a backup goes, by name.
 const STORAGE: &str = "storage";
 const USB_DRIVE: &str = "usb_drive";
+const VIRTUAL_SD: &str = "virtual_sd";
 /// The logs the page that exports them offers, and where they go, by name,
 /// in the order of the page.
 const LOGS: [&str; 4] = ["recovery", "kernel", "system", "last_start"];
@@ -150,6 +151,7 @@ impl Settings {
                 to: match state.backup_to {
                     Place::Storage => STORAGE,
                     Place::UsbDrive => USB_DRIVE,
+                    Place::VirtualSd => VIRTUAL_SD,
                 }
                 .to_string(),
                 compress: state.compress,
@@ -214,6 +216,7 @@ impl Settings {
         match self.backup.to.as_str() {
             STORAGE => state.backup_to = Place::Storage,
             USB_DRIVE => state.backup_to = Place::UsbDrive,
+            VIRTUAL_SD => state.backup_to = Place::VirtualSd,
             _ => {}
         }
         state.compress = self.backup.compress;

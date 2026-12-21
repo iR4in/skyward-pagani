@@ -853,6 +853,7 @@ flash_skyward_again_note = "When on, Skyward goes back into the recovery partiti
 # How installing from each source is named: on the install page, and as
 # the title of the page that installs.
 [install.title]
+from_virtual_sd = "Install from a virtual SD card"
 from_computer = "Install from a computer"
 from_storage = "Install from internal storage"
 from_usb_drive = "Install from a USB drive"
@@ -863,6 +864,10 @@ rescue = "Rescue mode"
 
 # What a place is called at the top of its folders.
 [place]
+virtual_sd_missing = "The virtual SD card isn't mounted"
+virtual_sd_choose = "Choose a package or image in the virtual SD card"
+virtual_sd_note = "Both systems read and write it"
+virtual_sd = "Virtual SD card"
 storage = "Internal storage"
 usb_drive = "USB drive"
 
@@ -1199,6 +1204,7 @@ ask_delete = "Delete this backup? It can't be brought back."
 
 # Backing up or restoring under way, and how it ended.
 [backup.job]
+saved_to_virtual_sd = "Saved to Skyward/backups/{name} on the virtual SD card"
 backing_up = "Backing up"
 backing_up_part = "Backing up {name}"
 backing_up_share = "Backing up {p}%"

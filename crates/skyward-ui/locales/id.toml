@@ -738,6 +738,7 @@ flash_skyward_again = "Flash ulang Skyward"
 flash_skyward_again_note = "Jika aktif, Skyward di-flash kembali ke partisi recovery yang ditimpa oleh update sistem atau zip flashable."
 
 [install.title]
+from_virtual_sd = "Instal dari kartu SD virtual"
 from_computer = "Instal dari komputer"
 from_storage = "Instal dari penyimpanan internal"
 from_usb_drive = "Instal dari drive USB"
@@ -747,6 +748,10 @@ security_update = "Instal update keamanan"
 rescue = "Mode rescue"
 
 [place]
+virtual_sd_missing = "Kartu SD virtual tidak terpasang"
+virtual_sd_choose = "Pilih paket atau image di kartu SD virtual"
+virtual_sd_note = "Kedua sistem membacanya dan menulis ke sana"
+virtual_sd = "Kartu SD virtual"
 storage = "Penyimpanan internal"
 usb_drive = "Drive USB"
 
@@ -1029,6 +1034,7 @@ delete = "Hapus cadangan"
 ask_delete = "Hapus cadangan ini? Yang dihapus tidak dapat dikembalikan."
 
 [backup.job]
+saved_to_virtual_sd = "Disimpan ke Skyward/backups/{name} di kartu SD virtual"
 backing_up = "Mencadangkan"
 backing_up_part = "Mencadangkan {name}"
 backing_up_share = "Mencadangkan {p}%"

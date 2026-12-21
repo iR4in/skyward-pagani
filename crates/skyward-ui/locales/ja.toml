@@ -738,6 +738,7 @@ flash_skyward_again = "Skyward を再フラッシュ"
 flash_skyward_again_note = "オンにすると、システムアップデートやフラッシュ用 zip で上書きされた recovery パーティションに、Skyward をもう一度フラッシュします。"
 
 [install.title]
+from_virtual_sd = "仮想 SD カードからインストール"
 from_computer = "パソコンからインストール"
 from_storage = "内部ストレージからインストール"
 from_usb_drive = "USB ドライブからインストール"
@@ -747,6 +748,10 @@ security_update = "セキュリティアップデートをインストール"
 rescue = "レスキューモード"
 
 [place]
+virtual_sd_missing = "仮想 SD カードはマウントされていません"
+virtual_sd_choose = "仮想 SD カードのパッケージまたはイメージを選択"
+virtual_sd_note = "両方のシステムから読み書きできます"
+virtual_sd = "仮想 SD カード"
 storage = "内部ストレージ"
 usb_drive = "USB ドライブ"
 
@@ -1029,6 +1034,7 @@ delete = "バックアップを削除"
 ask_delete = "このバックアップを削除しますか？元に戻せません。"
 
 [backup.job]
+saved_to_virtual_sd = "仮想 SD カードの Skyward/backups/{name} に保存しました"
 backing_up = "バックアップ中"
 backing_up_part = "{name} をバックアップ中"
 backing_up_share = "バックアップ中 {p}%"

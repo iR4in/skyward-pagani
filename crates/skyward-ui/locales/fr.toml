@@ -750,6 +750,7 @@ flash_skyward_again = "Reflasher Skyward"
 flash_skyward_again_note = "Si cette option est activée, Skyward est reflashé dans les partitions recovery qu’une mise à jour du système ou un zip flashable écrase."
 
 [install.title]
+from_virtual_sd = "Installer depuis une carte SD virtuelle"
 from_computer = "Installer depuis un ordinateur"
 from_storage = "Installer depuis le stockage interne"
 from_usb_drive = "Installer depuis une clé USB"
@@ -759,6 +760,10 @@ security_update = "Installer une mise à jour de sécurité"
 rescue = "Mode de secours"
 
 [place]
+virtual_sd_missing = "La carte SD virtuelle n'est pas montée"
+virtual_sd_choose = "Choisir un package ou une image sur la carte SD virtuelle"
+virtual_sd_note = "Les deux systèmes y lisent et écrivent"
+virtual_sd = "Carte SD virtuelle"
 storage = "Stockage interne"
 usb_drive = "Clé USB"
 
@@ -1051,6 +1056,7 @@ delete = "Supprimer la sauvegarde"
 ask_delete = "Supprimer cette sauvegarde\u00A0? Elle sera irrécupérable."
 
 [backup.job]
+saved_to_virtual_sd = "Enregistré dans Skyward/backups/{name} sur la carte SD virtuelle"
 backing_up = "Sauvegarde en cours"
 backing_up_part = "Sauvegarde de {name}"
 backing_up_share = "Sauvegarde {p}\u00A0%"

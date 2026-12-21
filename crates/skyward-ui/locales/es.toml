@@ -750,6 +750,7 @@ flash_skyward_again = "Volver a flashear Skyward"
 flash_skyward_again_note = "Si está activado, Skyward vuelve a las particiones recovery que una actualización del sistema o un zip flasheable sobrescriban."
 
 [install.title]
+from_virtual_sd = "Instalar desde una tarjeta SD virtual"
 from_computer = "Instalar desde una computadora"
 from_storage = "Instalar desde almacenamiento interno"
 from_usb_drive = "Instalar desde una unidad USB"
@@ -759,6 +760,10 @@ security_update = "Instalar actualización de seguridad"
 rescue = "Modo de rescate"
 
 [place]
+virtual_sd_missing = "La tarjeta SD virtual no está montada"
+virtual_sd_choose = "Elegir paquete o imagen de la tarjeta SD virtual"
+virtual_sd_note = "Los dos sistemas la leen y escriben"
+virtual_sd = "Tarjeta SD virtual"
 storage = "Almacenamiento interno"
 usb_drive = "Unidad USB"
 
@@ -1051,6 +1056,7 @@ delete = "Eliminar copia"
 ask_delete = "¿Eliminar esta copia de seguridad? No se podrá recuperar."
 
 [backup.job]
+saved_to_virtual_sd = "Guardado en Skyward/backups/{name} de la tarjeta SD virtual"
 backing_up = "Creando copia"
 backing_up_part = "Creando copia de {name}"
 backing_up_share = "Creando copia {p}%"

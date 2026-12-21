@@ -891,6 +891,7 @@ impl App {
                         (Place::Storage, _) => DECRYPT_FIRST,
                         (Place::UsbDrive, Some(UsbDrive::Unreadable(_))) => USB_DRIVE_UNREADABLE,
                         (Place::UsbDrive, _) => USB_DRIVE_WANTED,
+                        (Place::VirtualSd, _) => crate::texts::place::VIRTUAL_SD_MISSING,
                     })
                 };
                 let (name, note) = (s.backup_name.clone(), s.backup_note.clone());

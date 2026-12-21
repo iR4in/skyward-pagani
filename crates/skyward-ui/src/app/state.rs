@@ -176,6 +176,10 @@ pub struct State {
     /// folder of it a file to install is chosen in, its path from the top
     /// of the drive.
     pub usb_drive: Option<UsbDrive>,
+    /// Whether the virtual SD card of the multi-system toolbox is mounted,
+    /// and the room left on it.
+    pub virtual_sd: bool,
+    pub virtual_sd_free: Option<u64>,
     pub drive: Folder,
     /// The entry the file page describes.
     pub file: Option<FileRow>,
@@ -338,6 +342,8 @@ impl Default for State {
             files: Folder::new("/"),
             storage: Folder::new(""),
             usb_drive: None,
+            virtual_sd: false,
+            virtual_sd_free: None,
             drive: Folder::new(""),
             file: None,
             fastboot: Fastboot { running: false, link: UsbLink::Unplugged },
@@ -490,6 +496,7 @@ impl State {
         match place {
             Place::Storage => self.data.storage_open(),
             Place::UsbDrive => self.usb_drive == Some(UsbDrive::Shown),
+            Place::VirtualSd => self.virtual_sd,
         }
     }
 

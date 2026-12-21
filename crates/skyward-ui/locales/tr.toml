@@ -744,6 +744,7 @@ flash_skyward_again = "Skyward'ı yeniden flashla"
 flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabilir zip'in üzerine yazdığı recovery bölümlerine Skyward yeniden flashlanır."
 
 [install.title]
+from_virtual_sd = "Sanal SD karttan yükle"
 from_computer = "Bilgisayardan yükle"
 from_storage = "Dahili depolamadan yükle"
 from_usb_drive = "USB bellekten yükle"
@@ -753,6 +754,10 @@ security_update = "Güvenlik güncellemesi yükle"
 rescue = "Rescue modu"
 
 [place]
+virtual_sd_missing = "Sanal SD kart bağlı değil"
+virtual_sd_choose = "Sanal SD karttan paket veya imaj seçin"
+virtual_sd_note = "İki sistem de okur ve yazar"
+virtual_sd = "Sanal SD kart"
 storage = "Dahili depolama"
 usb_drive = "USB bellek"
 
@@ -1040,6 +1045,7 @@ delete = "Yedeği sil"
 ask_delete = "Bu yedek silinsin mi? Geri getirilemez."
 
 [backup.job]
+saved_to_virtual_sd = "Sanal SD karttaki Skyward/backups/{name} konumuna kaydedildi"
 backing_up = "Yedekleniyor"
 backing_up_part = "{name} yedekleniyor"
 backing_up_share = "Yedekleniyor %{p}"

@@ -756,6 +756,7 @@ flash_skyward_again = "Прошивать Skyward заново"
 flash_skyward_again_note = "Если включено, Skyward заново записывается в разделы recovery, которые перезаписало обновление системы или прошиваемый zip."
 
 [install.title]
+from_virtual_sd = "Установить с виртуальной SD-карты"
 from_computer = "Установка с компьютера"
 from_storage = "Установка из внутренней памяти"
 from_usb_drive = "Установка с USB-накопителя"
@@ -765,6 +766,10 @@ security_update = "Установка обновления безопаснос�
 rescue = "Режим спасения"
 
 [place]
+virtual_sd_missing = "Виртуальная SD-карта не смонтирована"
+virtual_sd_choose = "Выбрать пакет или образ на виртуальной SD-карте"
+virtual_sd_note = "Обе системы читают и пишут на неё"
+virtual_sd = "Виртуальная SD-карта"
 storage = "Внутренняя память"
 usb_drive = "USB-накопитель"
 
@@ -1062,6 +1067,7 @@ delete = "Удалить копию"
 ask_delete = "Удалить эту резервную копию? Восстановить её будет нельзя."
 
 [backup.job]
+saved_to_virtual_sd = "Сохранено в Skyward/backups/{name} на виртуальной SD-карте"
 backing_up = "Создание копии"
 backing_up_part = "Создание копии: {name}"
 backing_up_share = "Создание копии {p}%"
