@@ -577,6 +577,8 @@ merge = "Geser untuk gabungkan"
 fix = "Geser untuk perbaiki"
 switch_and_reboot = "Geser untuk beralih dan mulai ulang"
 remove = "Geser untuk hapus"
+disable_modules = "Geser untuk nonaktifkan semua"
+install_module = "Geser untuk instal"
 
 [page]
 file_server = "Server berkas"
@@ -606,6 +608,7 @@ mount = "Mount"
 wipe = "Hapus data"
 relabel = "Perbaiki konteks SELinux"
 filesystems = "Sistem file"
+root_modules = "Modul"
 
 [home]
 tap_to_see_why = "Ketuk untuk lihat sebabnya"
@@ -976,6 +979,7 @@ skyward_update = "pembaruan perbarui versi rilis unduh"
 specs = "spesifikasi spek semua"
 license = "lisensi sumber terbuka"
 fonts = "huruf antarmuka tampilan"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "Isi"
@@ -1558,3 +1562,32 @@ none = "Tidak ada yang dapat diinstal di sini"
 no_usb_drive = "Tidak ada drive USB"
 connect_usb_drive = "Hubungkan drive USB melalui OTG untuk melihat filenya di sini."
 usb_drive_format = "Gunakan drive USB berformat FAT32 atau exFAT. {why}"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Membaca modul…"
+unreadable = "Modul tidak dapat dibaca"
+no_root = "Tidak ada solusi root"
+no_root_note = "Sistem tidak punya solusi root yang menyajikan modul: pasang Magisk, KernelSU, atau APatch dulu."
+none = "Tidak ada modul"
+left_out = "Dinonaktifkan"
+to_remove = "Akan dihapus"
+disable_all_note = "Untuk sistem yang gagal menyala karena sebuah modul: semua modul tetap di tempatnya dan disajikan lagi setelah dinyalakan."
+served = "Aktif"
+removed = "Hapus"
+
+install = "Pasang modul"
+choose = "Pilih modul"
+choose_in_storage = "Pilih modul di penyimpanan internal"
+choose_in_virtual_sd = "Pilih modul di kartu SD virtual"
+choose_on_usb_drive = "Pilih modul di drive USB"
+what = "Zip diekstrak ke partisi data, dan sistem memuat modul saat menyala."
+caution = "Tidak semua modul terpasang dengan baik di recovery: gunakan dengan hati-hati."
+run_script = "Jalankan skrip modul"
+run_script_note = "Skrip sebagian modul tidak berjalan baik di recovery: matikan untuk melewatinya."
+unpacking = "Mengekstrak modul"
+installing = "Memasang modul"
+installed = "Modul terpasang"
+failed = "Modul tidak dapat dipasang"
+[root_modules.count]
+other = "{n} modul"

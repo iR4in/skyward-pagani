@@ -667,6 +667,8 @@ merge = "Slide to merge"
 fix = "Slide to fix"
 switch_and_reboot = "Slide to switch and reboot"
 remove = "Slide to remove"
+disable_modules = "Slide to turn them all off"
+install_module = "Slide to install"
 
 # What pages are called, both on the rows that open them and in their own
 # titles.
@@ -698,6 +700,7 @@ mount = "Mount"
 wipe = "Wipe data"
 relabel = "Fix SELinux contexts"
 filesystems = "Filesystems"
+root_modules = "Modules"
 
 [home]
 # Under the word that the second system did not start.
@@ -1136,6 +1139,7 @@ skyward_update = "update upgrade release github"
 specs = "specs"
 license = "license agpl"
 fonts = "font misans kirkmono"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 # The backup page: what to take, where it goes, and how.
 [backup]
@@ -1815,3 +1819,33 @@ none = "Nothing here to install"
 no_usb_drive = "No USB drive"
 connect_usb_drive = "Connect a USB drive through OTG to see its files here."
 usb_drive_format = "Use a USB drive formatted as FAT32 or exFAT. {why}"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "Reading the modules…"
+unreadable = "The modules can't be read"
+no_root = "No root solution"
+no_root_note = "Nothing in the system serves modules: install Magisk, KernelSU or APatch to have them."
+none = "No modules"
+left_out = "Left out"
+to_remove = "To be removed"
+disable_all_note = "For a system a module keeps from starting: every module stays where it is, and is served again once turned on."
+served = "Enabled"
+removed = "Remove"
+
+install = "Install a module"
+choose = "Choose a module"
+choose_in_storage = "Choose a module in internal storage"
+choose_in_virtual_sd = "Choose a module in the virtual SD card"
+choose_on_usb_drive = "Choose a module on the USB drive"
+what = "The zip is unpacked into the data partition, and the system loads the module when it starts."
+caution = "Not every module installs well in a recovery: use this with care."
+run_script = "Run the module's script"
+run_script_note = "Some modules' scripts don't run well in a recovery: turn this off to skip it."
+unpacking = "Unpacking the module"
+installing = "Installing the module"
+installed = "Module installed"
+failed = "The module couldn't be installed"
+[root_modules.count]
+one = "{n} module"
+other = "{n} modules"

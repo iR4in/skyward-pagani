@@ -32,6 +32,7 @@ use skyward_net::release::{Release, Unanswered};
 use skyward_net::saved::{Saved, SavedNetworks, SSID_MAX};
 use skyward_net::supplicant::Security;
 use skyward_net::wlan::{Joined, Network, Power, Stage as Joining, Traffic, Wlan};
+use skyward_root::{Module, Store};
 use skyward_systems::{Other, Overview, Who};
 use skyward_vab::{BootSlots, Hold, Slot, SnapshotState, Standing};
 use std::borrow::Cow;
@@ -50,6 +51,7 @@ mod input;
 mod install;
 mod keys;
 mod manager;
+mod modules;
 mod mount;
 mod nav;
 mod power;
@@ -77,6 +79,7 @@ pub use filesystem::*;
 pub use frame::*;
 pub use install::*;
 pub use manager::*;
+pub use modules::*;
 pub use mount::*;
 pub use prefs::*;
 pub use reboot::*;
@@ -144,6 +147,11 @@ pub enum Screen {
     /// system's rules give them: what it does and a swipe to start, then
     /// how far it has come and how it ended.
     Relabel,
+    /// The root solution the installed system runs, and the modules it
+    /// serves from the data partition.
+    Modules,
+    /// Installing a module from a zip: what it will do, and how it goes.
+    ModuleInstall,
     /// The partitions whose filesystems can be repaired or made afresh as
     /// another.
     Filesystems,
@@ -260,6 +268,11 @@ pub enum Confirm {
     RemoveSystem,
     /// Install the system the installer holds with the room chosen.
     InstallSystem,
+    /// Leave every module out of the next start, for a system a module
+    /// keeps from starting at all.
+    DisableModules,
+    /// Install the module the zip chosen holds.
+    InstallModule,
 }
 
 /// What a control does when touched.
@@ -335,6 +348,19 @@ pub enum Action {
     PickSlot(Slot),
     /// Pick this system to start next; a swipe then switches to it.
     PickSystem(Who),
+    /// Serve the module at this place in the list at the next start, or
+    /// leave it out of it.
+    ModuleServed(usize),
+    /// Have the solution take the module at this place in the list away at
+    /// the next start, or keep it.
+    ModuleRemoved(usize),
+    /// Choose a zip in `place`, internal storage, the virtual SD card or a
+    /// USB drive, to install as a module.
+    ModuleFile(Place),
+    /// Run the module's own script once the zip has been unpacked, or not.
+    ModuleScript,
+    /// Stop installing the module from the zip.
+    StopModuleInstall,
     /// Give the root of the system being installed the size at this place
     /// in those offered.
     SystemSize(usize),
@@ -710,6 +736,27 @@ pub enum Effect {
     /// Merge the update that waits in the slot the phone runs from,
     /// telling how it goes with [`App::set_update`].
     Merge,
+    /// Read the root solution and the modules it serves, telling them with
+    /// [`App::set_modules`].
+    ReadModules,
+    /// Serve the module `id` at the next start, or leave it out of it,
+    /// telling how it went with [`App::set_modules`] or
+    /// [`App::modules_failed`].
+    SetModuleServed { id: String, served: bool },
+    /// Have the solution take the module `id` away at the next start, or
+    /// keep it, telling how it went as [`Effect::SetModuleServed`] does.
+    SetModuleRemoved { id: String, removed: bool },
+    /// Leave every module out of the next start, telling how it went as
+    /// [`Effect::SetModuleServed`] does.
+    DisableModules,
+    /// Unpack the module the zip at `path`, from the top of `place`, holds
+    /// and put it in place of one of the same id, running its own script
+    /// where `script` says so, telling how it goes with
+    /// [`App::module_unpacked`], [`App::module_said`] and
+    /// [`App::module_install_ended`].
+    InstallModule { place: Place, path: String, script: bool },
+    /// Stop installing the module under way, leaving nothing of it behind.
+    StopModuleInstall,
 }
 
 enum Drag {

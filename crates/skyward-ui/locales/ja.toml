@@ -577,6 +577,8 @@ merge = "スライドしてマージ"
 fix = "スライドして修復"
 switch_and_reboot = "スライドして切り替えと再起動"
 remove = "スライドして削除"
+disable_modules = "スライドしてすべて無効にする"
+install_module = "スライドしてインストール"
 
 [page]
 file_server = "ファイルサーバー"
@@ -606,6 +608,7 @@ mount = "マウント"
 wipe = "データを消去"
 relabel = "SELinux コンテキストを修復"
 filesystems = "ファイルシステム"
+root_modules = "モジュール"
 
 [home]
 tap_to_see_why = "タップして原因を表示"
@@ -976,6 +979,7 @@ skyward_update = "skywardappudeto appudeto koushin saishin"
 specs = "shiyou supekku subetenoshiyou"
 license = "raisensu opunsosu"
 fonts = "fonto shotai toufuku"
+root_modules = "modules magisk kernelsu sukisu apatch root"
 
 [backup]
 contents = "バックアップ内容"
@@ -1558,3 +1562,32 @@ none = "インストールできるファイルなし"
 no_usb_drive = "USB ドライブなし"
 connect_usb_drive = "OTG で USB ドライブを接続すると、ここにファイルが表示されます。"
 usb_drive_format = "FAT32 または exFAT でフォーマットした USB ドライブを使用してください。{why}"
+
+# The root solution the installed system runs, and the modules it serves.
+[root_modules]
+reading = "モジュールを読み込み中…"
+unreadable = "モジュールを読み込めません"
+no_root = "root ソリューションなし"
+no_root_note = "モジュールを提供する root ソリューションがシステムにありません。先に Magisk、KernelSU、APatch のいずれかを導入してください。"
+none = "モジュールがありません"
+left_out = "無効"
+to_remove = "削除予定"
+disable_all_note = "モジュールが原因でシステムが起動しないときのためのものです。モジュールはそのまま残り、有効に戻すと再び提供されます。"
+served = "有効"
+removed = "削除"
+
+install = "モジュールをインストール"
+choose = "モジュールを選択"
+choose_in_storage = "内部ストレージのモジュールを選択"
+choose_in_virtual_sd = "仮想 SD カードのモジュールを選択"
+choose_on_usb_drive = "USB ドライブのモジュールを選択"
+what = "zip は data パーティションに展開され、システムの起動時にモジュールが読み込まれます。"
+caution = "すべてのモジュールが Recovery で正常にインストールできるわけではありません。慎重に使ってください。"
+run_script = "モジュールのスクリプトを実行"
+run_script_note = "Recovery では正常に動かないスクリプトもあります。オフにすると省略できます。"
+unpacking = "モジュールを展開中"
+installing = "モジュールをインストール中"
+installed = "モジュールをインストールしました"
+failed = "モジュールをインストールできませんでした"
+[root_modules.count]
+other = "{n} 個のモジュール"
