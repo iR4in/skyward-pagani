@@ -582,6 +582,7 @@ install_module = "滑动以安装"
 
 [page]
 device = "设备信息"
+checkup = "自检"
 file_server = "文件服务器"
 mirror = "镜像"
 home = "主页"
@@ -967,6 +968,7 @@ in_specs = "设置 > 关于本机 > 全部参数与信息"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "liulanqi llq wangye wy browser web"
 wlan = "wuxianwangluo wxwl wangluo wl lianwang"
 dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"

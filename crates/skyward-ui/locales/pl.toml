@@ -597,6 +597,7 @@ install_module = "Przesuń, aby zainstalować"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Serwer plików"
 mirror = "Lustro"
 home = "Ekran główny"
@@ -994,6 +995,7 @@ in_specs = "Ustawienia > O telefonie > Wszystkie parametry"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "przegladarka web"
 wlan = "siec internet bezprzewodowa"
 dual_boot = "dwa systemy drugi przelaczanie"

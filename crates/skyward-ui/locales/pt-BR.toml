@@ -592,6 +592,7 @@ install_module = "Deslize para instalar"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Servidor de arquivos"
 mirror = "Espelho"
 home = "Início"
@@ -985,6 +986,7 @@ in_specs = "Configurações > Sobre o telefone > Todas as especificações"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "navegador web"
 wlan = "rede internet conexao"
 dual_boot = "segundo sistema trocar"

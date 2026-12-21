@@ -592,6 +592,7 @@ install_module = "Scorri per installare"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Server di file"
 mirror = "Specchio"
 home = "Home"
@@ -985,6 +986,7 @@ in_specs = "Impostazioni > Info sul telefono > Tutte le specifiche"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "browser web"
 wlan = "rete internet connessione"
 dual_boot = "doppio avvio secondo sistema"

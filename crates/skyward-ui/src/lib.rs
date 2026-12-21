@@ -1,5 +1,6 @@
 pub mod app;
 pub mod canvas;
+pub mod checkup;
 pub mod charge;
 pub mod color;
 pub mod device;

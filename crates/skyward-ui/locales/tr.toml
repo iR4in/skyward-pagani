@@ -587,6 +587,7 @@ install_module = "Yüklemek için kaydırın"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Dosya sunucusu"
 mirror = "Ayna"
 home = "Ana sayfa"
@@ -976,6 +977,7 @@ in_specs = "Ayarlar > Telefon hakkında > Tüm özellikler"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "tarayici web"
 wlan = "kablosuz ag internet"
 dual_boot = "cift onyukleme ikinci sistem"

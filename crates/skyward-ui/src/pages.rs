@@ -105,6 +105,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::TimeZones(region) => time_zones(cx, region),
         Screen::Logs => logs(cx),
         Screen::Device => device(cx),
+        Screen::Checkup => self_check(cx),
         Screen::Update => update(cx),
         Screen::SkywardUpdate => skyward_update(cx),
         Screen::License => license(cx),
@@ -766,6 +767,21 @@ pub fn specs(cx: &Ctx) -> Frame {
     ]);
     out.extend(hits(&links.rows, &[Action::Open(Screen::License), Action::Open(Screen::FontLicense)]));
     Frame::new(t, fit(c, t, links.bottom), out, l.pick(texts::page::SPECS), top)
+}
+
+/// Whether the parts the recovery stands on answer: the panel and its
+/// backlight, the touchscreen, the battery and the thermal zones, the
+/// modules and the folders they come from, the USB functions, internal
+/// storage and the partitions. Each row says what it found; nothing is
+/// changed by looking.
+pub fn self_check(cx: &Ctx) -> Frame {
+    let (t, f, l) = (cx.t, cx.f, cx.state.lang);
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let checks = crate::checkup::now();
+    let rows: Vec<Row> = checks.iter().map(|k| Row::new(k.name).subtitle(&k.detail).trail(Trail::Check(k.ok))).collect();
+    let list = widgets::list(&mut c, t, f, top, &rows);
+    Frame::new(t, fit(c, t, list.bottom), Vec::new(), l.pick(texts::page::CHECKUP), top)
 }
 
 /// Where a reading was not there: a dash reads the same in every language,
@@ -2552,6 +2568,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         // Where a computer watches and works the pages from its browser,
         // over the network the phone joined: the address it is opened at.
         Row::new(l.pick(texts::page::MIRROR)).icon(SLATE, Icon::Globe).trail(Trail::Value(&mirror)),
+        Row::new(l.pick(texts::page::CHECKUP)).icon(TEAL, Icon::Shield),
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),
@@ -2562,6 +2579,12 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Device),
         Action::Open(Screen::Update),
     ]);
+    // The two rows above that name a network address have nothing to open;
+    // the check-up row is the last of the list and opens its page.
+    let mut out = out;
+    if let Some(last) = tools.rows.last() {
+        out.extend(hits(std::slice::from_ref(last), &[Action::Open(Screen::Checkup)]));
+    }
     Frame::new(t, c, out, l.pick(texts::page::ADVANCED), top)
 }
 

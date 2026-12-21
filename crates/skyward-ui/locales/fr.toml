@@ -592,6 +592,7 @@ install_module = "Glisser pour installer"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Serveur de fichiers"
 mirror = "Miroir"
 home = "Accueil"
@@ -985,6 +986,7 @@ in_specs = "Paramètres > À propos du téléphone > Spécifications"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "navigateur web"
 wlan = "reseau internet sansfil connexion"
 dual_boot = "double demarrage second systeme basculer"

@@ -582,6 +582,7 @@ install_module = "スライドしてインストール"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "ファイルサーバー"
 mirror = "ミラー"
 home = "ホーム"
@@ -967,6 +968,7 @@ in_specs = "設定 > デバイス情報 > すべての仕様"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "burauza web"
 wlan = "waifai nettowaku musen"
 dual_boot = "dyuarubuto duarubuto sekandoshisutemu kirikae"

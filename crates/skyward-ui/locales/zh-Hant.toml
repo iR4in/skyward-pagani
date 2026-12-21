@@ -582,6 +582,7 @@ install_module = "滑動以安裝"
 
 [page]
 device = "裝置資訊"
+checkup = "自檢"
 file_server = "檔案伺服器"
 mirror = "鏡像"
 home = "主頁"
@@ -967,6 +968,7 @@ in_specs = "設定 > 關於手機 > 全部規格與資訊"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "liulanqi llq wangye wy browser web"
 wlan = "wuxianwangluo wxwl wangluo wl lianwang"
 dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"

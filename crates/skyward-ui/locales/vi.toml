@@ -587,6 +587,7 @@ install_module = "Trượt để cài"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Máy chủ tệp"
 mirror = "Gương"
 home = "Trang chủ"
@@ -976,6 +977,7 @@ in_specs = "Cài đặt > Về điện thoại > Tất cả thông số"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "trinhduyet trinh duyet web"
 wlan = "mang khongday khong day"
 dual_boot = "khoidongkep khoi dong kep haihethong"

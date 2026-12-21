@@ -597,6 +597,7 @@ install_module = "Свайп, чтобы установить"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Файловый сервер"
 mirror = "Зеркало"
 home = "Главная"
@@ -994,6 +995,7 @@ in_specs = "Настройки > О телефоне > Все параметры
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "brauzer web internet"
 wlan = "vayfay set internet"
 dual_boot = "dvoynaya zagruzka vtoraya sistema"

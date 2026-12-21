@@ -597,6 +597,7 @@ install_module = "Проведіть, щоб установити"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Файловий сервер"
 mirror = "Дзеркало"
 home = "Головна"
@@ -994,6 +995,7 @@ in_specs = "Налаштування > Про телефон > Усі харак
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "brauzer web internet"
 wlan = "merezha vaifai internet bezdrotova"
 dual_boot = "dvi systemy druha podviine zavantazhennia"

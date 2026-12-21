@@ -675,6 +675,7 @@ install_module = "Slide to install"
 [page]
 # The phone as it is now, with what it reads each second.
 device = "Device info"
+checkup = "Self-check"
 file_server = "File server"
 mirror = "Mirror"
 home = "Home"
@@ -1137,6 +1138,7 @@ in_specs = "Settings > About phone > All specs"
 # names every language borrows, such as adb and ota, are given here alone.
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "browser web webkit http"
 wlan = "wifi wlan"
 dual_boot = "dualboot multiboot linux"

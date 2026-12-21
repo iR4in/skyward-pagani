@@ -582,6 +582,7 @@ install_module = "Geser untuk instal"
 
 [page]
 device = "Device info"
+checkup = "Self-check"
 file_server = "Server berkas"
 mirror = "Cermin"
 home = "Beranda"
@@ -967,6 +968,7 @@ in_specs = "Setelan > Tentang ponsel > Semua spesifikasi"
 
 [search.keys]
 device = "device diagnostics cpu memory temperature uptime"
+checkup = "selfcheck self check diagnostics zijian zj jiancha jc"
 browser = "peramban browser web"
 wlan = "jaringan nirkabel internet"
 dual_boot = "sistem kedua ganda beralih"

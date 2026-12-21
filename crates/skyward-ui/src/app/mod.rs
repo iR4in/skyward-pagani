@@ -180,6 +180,11 @@ pub enum Screen {
     /// zones and how long the phone has been up, read again every second the
     /// page is open.
     Device,
+    /// Whether the parts the recovery stands on answer: the panel and its
+    /// backlight, the touchscreen, the battery and the thermal zones, the
+    /// modules and the folders they come from, the USB functions, internal
+    /// storage and the partitions. Nothing is changed by looking.
+    Checkup,
     /// Where an update the system installed stands, and merging it into
     /// the slot it went to.
     Update,
