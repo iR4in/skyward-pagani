@@ -8,15 +8,26 @@ pub mod modprobe;
 /// Where a module source's files are in the recovery: the vendor_boot
 /// ramdisk's modules under /lib/modules, the vendor_dlkm and vendor
 /// partitions where they are mounted, and the kernel's own modules in
-/// system_dlkm, which it also keeps in one folder.
+/// system_dlkm.
 pub fn source_dir(source: &str) -> Result<PathBuf> {
-    Ok(PathBuf::from(match source {
-        "vendor_boot" => "/lib/modules",
-        "vendor_dlkm" => "/vendor_dlkm/lib/modules",
-        "vendor" => "/vendor/lib/modules",
-        "system_dlkm" => "/system_dlkm/flatten/lib/modules",
+    source_dir_at(Path::new("/"), source)
+}
+
+/// [`source_dir`], with `root` where the phone's filesystems stand.
+pub fn source_dir_at(root: &Path, source: &str) -> Result<PathBuf> {
+    let at = |rel: &str| root.join(rel);
+    Ok(match source {
+        "vendor_boot" => at("lib/modules"),
+        "vendor_dlkm" => at("vendor_dlkm/lib/modules"),
+        "vendor" => at("vendor/lib/modules"),
+        // The kernel's own modules are in system_dlkm, which some builds
+        // flatten into one folder under `flatten/` and others keep where
+        // the partition has them, under `lib/modules/`, as the OnePlus 13T
+        // does: whichever folder the partition holds is the one used.
+        "system_dlkm" if at("system_dlkm/flatten/lib/modules").is_dir() => at("system_dlkm/flatten/lib/modules"),
+        "system_dlkm" => at("system_dlkm/lib/modules"),
         _ => bail!("unknown module source {source:?}"),
-    }))
+    })
 }
 
 /// Load `names` (module names without `.ko`) with their dependencies. Each
@@ -181,5 +192,54 @@ mod tests {
     #[test]
     fn strips_paths_to_basenames() {
         assert_eq!(basename("kernel/drivers/foo/bar.ko"), "bar.ko");
+    }
+}
+
+
+#[cfg(test)]
+mod source_dir_tests {
+    use super::*;
+
+    /// A phone's filesystems under `root`, with `rels` made as folders.
+    fn root_with(rels: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for rel in rels {
+            fs::create_dir_all(dir.path().join(rel)).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn the_kernel_modules_are_found_whichever_way_the_partition_lays_them_out() {
+        // As the 13T keeps them: the partition's own lib/modules.
+        let flat = root_with(&["system_dlkm/flatten/lib/modules"]);
+        assert_eq!(
+            source_dir_at(flat.path(), "system_dlkm").unwrap(),
+            flat.path().join("system_dlkm/flatten/lib/modules"),
+            "a build that flattens them is read from the flatten folder"
+        );
+        let top = root_with(&["system_dlkm/lib/modules"]);
+        assert_eq!(
+            source_dir_at(top.path(), "system_dlkm").unwrap(),
+            top.path().join("system_dlkm/lib/modules"),
+            "a build that keeps them as the partition has them is read from lib/modules"
+        );
+        // Nothing mounted there yet: the path is the partition's own, so the
+        // message about a missing module names a folder the phone knows.
+        let bare = root_with(&[]);
+        assert_eq!(
+            source_dir_at(bare.path(), "system_dlkm").unwrap(),
+            bare.path().join("system_dlkm/lib/modules")
+        );
+    }
+
+    #[test]
+    fn the_other_sources_are_where_the_phone_has_them() {
+        let root = root_with(&[]);
+        assert_eq!(source_dir_at(root.path(), "vendor_boot").unwrap(), root.path().join("lib/modules"));
+        assert_eq!(source_dir_at(root.path(), "vendor_dlkm").unwrap(), root.path().join("vendor_dlkm/lib/modules"));
+        assert_eq!(source_dir_at(root.path(), "vendor").unwrap(), root.path().join("vendor/lib/modules"));
+        let err = source_dir_at(root.path(), "system").unwrap_err().to_string();
+        assert!(err.contains("unknown module source"), "{err}");
     }
 }
