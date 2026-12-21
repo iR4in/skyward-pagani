@@ -664,6 +664,12 @@ adb_note = "Se attivo, un computer ottiene tramite adb una shell di root su ques
 debugging = "Debug"
 about = "Informazioni"
 
+security = "Sicurezza"
+forget_lock = "Elimina la password memorizzata"
+forget_lock_note = "Al prossimo avvio verrà chiesta di nuovo."
+lock_deleted = "La password memorizzata è stata eliminata"
+no_lock = "Nessuna password memorizzata"
+
 [reboot]
 to = "Riavvia in"
 next_boot = "Prossimo avvio"
@@ -728,6 +734,10 @@ to_see_files = "Decripta per vedere i file del telefono"
 wrong_pattern = "Sequenza errata"
 wrong_password = "PIN o password errati"
 try_later = "Riprova più tardi"
+
+remember = "Ricorda la password"
+remember_note = "Apre la partizione all'avvio"
+lock_forgotten = "La password memorizzata non era giusta ed è cancellata"
 
 [decrypt.retry_in]
 one = "Riprova tra {n} secondo"

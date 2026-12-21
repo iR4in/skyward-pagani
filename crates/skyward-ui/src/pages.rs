@@ -405,7 +405,18 @@ pub fn settings(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
     ]);
     out.extend(hits(&general.rows, &[Action::Open(Screen::Language), Action::Open(Screen::TimeZone)]));
-    y = widgets::section(&mut c, t, f, general.bottom, "USB");
+    // The screen lock the recovery keeps can be taken away here, for a
+    // phone handed on or a lock about to change: the row stays, and says so
+    // when there is nothing to take away.
+    y = widgets::section(&mut c, t, f, general.bottom, l.pick(texts::settings::SECURITY));
+    let forget = widgets::list(&mut c, t, f, y, &[
+        Row::new(l.pick(texts::settings::FORGET_LOCK))
+            .icon(SLATE, Icon::Lock)
+            .subtitle(l.pick(texts::settings::FORGET_LOCK_NOTE))
+            .trail(Trail::None),
+    ]);
+    out.extend(hits(&forget.rows, &[Action::ForgetKept]));
+    y = widgets::section(&mut c, t, f, forget.bottom, "USB");
     let usb = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::settings::FILE_TRANSFER)).icon(BLUE, Icon::Usb).trail(Trail::Switch(s.file_transfer))]);
     out.extend(hits(&usb.rows, &[Action::Toggle(Switch::FileTransfer)]));
     y = widgets::footnote(&mut c, t, f, usb.bottom, l.pick(texts::settings::FILE_TRANSFER_NOTE));
@@ -776,6 +787,13 @@ fn code(cx: &Ctx, mut c: Canvas, user: u32, keys: Keys, checking: bool) -> Frame
     let room = m.w as f32 - m.title_x * 2.0;
     let more = widgets::centred(&mut c, &f.heading, &title, x, m.dp(130.0), m.dp(24.0), m.dp(TITLE_PITCH), t.pal.text, room);
     widgets::centred(&mut c, &f.body, &note, x, m.dp(166.0) + more, m.sub_px, m.sub_pitch, ink, room);
+    // The screen lock typed may be kept, so that the pages come up without
+    // a word typed: the switch is off unless the user turns it on.
+    let remember = Row::new(l.pick(texts::decrypt::REMEMBER))
+        .subtitle(l.pick(texts::decrypt::REMEMBER_NOTE))
+        .trail(Trail::Switch(s.keep_lock));
+    let kept = widgets::list(&mut c, t, f, m.dp(196.0) + more, &[remember]);
+    out.extend(hits(&kept.rows, &[Action::Remember]));
     let mut pattern = None;
     let bottom = match keys {
         Keys::Letters => {

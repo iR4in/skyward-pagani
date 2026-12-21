@@ -240,6 +240,10 @@ pub struct State {
     /// The networks joined before, kept between starts with what each was
     /// joined with, the one joined last first.
     pub saved: SavedNetworks,
+    /// Whether the screen lock typed now is to be kept for the starts to
+    /// come, and whether one is kept already.
+    pub keep_lock: bool,
+    pub kept_lock: bool,
     /// The networks kept that are not joined by themselves again until the
     /// recovery starts anew: those the user left, and those that refused
     /// the password kept for them.
@@ -368,6 +372,8 @@ impl Default for State {
             file_server: None,
             wlan_on: false,
             saved: SavedNetworks::default(),
+            keep_lock: false,
+            kept_lock: false,
             left: Vec::new(),
             asked_join: None,
             joining: None,

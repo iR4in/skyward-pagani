@@ -22,6 +22,26 @@ impl App {
                 return self.arrive_at(s);
             }
             Action::OpenData => return self.open_data(),
+            // The screen lock typed now may be kept for the starts to come;
+            // turned off, the one kept is taken away.
+            Action::Remember => {
+                self.state.keep_lock = !self.state.keep_lock;
+                let (keep, kept) = (self.state.keep_lock, self.state.kept_lock);
+                self.refresh();
+                if !keep && kept {
+                    return vec![Effect::ForgetLock];
+                }
+            }
+            // With nothing kept the row says so and takes nothing away.
+            Action::ForgetKept => {
+                if !self.state.kept_lock {
+                    self.say(l.pick(texts::settings::NO_LOCK), now);
+                    return Vec::new();
+                }
+                self.state.keep_lock = false;
+                self.refresh();
+                return vec![Effect::ForgetLock];
+            }
             Action::Skip => {
                 if self.stack.len() > self.min_stack() {
                     self.leave(true);

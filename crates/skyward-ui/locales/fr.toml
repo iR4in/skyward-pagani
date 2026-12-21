@@ -664,6 +664,12 @@ adb_note = "Si cette option est activée, un ordinateur obtient par adb un shell
 debugging = "Débogage"
 about = "À propos"
 
+security = "Sécurité"
+forget_lock = "Supprimer le mot de passe mémorisé"
+forget_lock_note = "Au prochain démarrage, il sera demandé à nouveau."
+lock_deleted = "Le mot de passe mémorisé est supprimé"
+no_lock = "Aucun mot de passe mémorisé"
+
 [reboot]
 to = "Redémarrer vers"
 next_boot = "Prochain démarrage"
@@ -728,6 +734,10 @@ to_see_files = "Déchiffrez pour voir les fichiers du téléphone"
 wrong_pattern = "Schéma incorrect"
 wrong_password = "Code incorrect"
 try_later = "Réessayez plus tard"
+
+remember = "Mémoriser le mot de passe"
+remember_note = "Ouvre la partition au démarrage"
+lock_forgotten = "Le mot de passe mémorisé a échoué et est supprimé"
 
 [decrypt.retry_in]
 one = "Réessayez dans {n} seconde"

@@ -659,6 +659,12 @@ adb_note = "Açıkken, bilgisayar ekran kilidi olmadan adb üzerinden bu telefon
 debugging = "Hata ayıklama"
 about = "Hakkında"
 
+security = "Güvenlik"
+forget_lock = "Saklanan parolayı sil"
+forget_lock_note = "Sonraki açılışta ekran kilidi yeniden sorulur."
+lock_deleted = "Saklanan parola silindi"
+no_lock = "Saklanan parola yok"
+
 [reboot]
 to = "Hedef"
 next_boot = "Sonraki açılış"
@@ -723,6 +729,10 @@ to_see_files = "Telefonun dosyalarını görmek için şifreyi çözün"
 wrong_pattern = "Yanlış desen"
 wrong_password = "Yanlış PIN veya şifre"
 try_later = "Daha sonra tekrar deneyin"
+
+remember = "Parolayı hatırla"
+remember_note = "Açılışta bölümü açar"
+lock_forgotten = "Saklanan parola yanlıştı ve silindi"
 
 [decrypt.retry_in]
 one = "{n} saniye sonra tekrar deneyin"
