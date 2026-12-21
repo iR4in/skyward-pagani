@@ -1,4 +1,5 @@
 use crate::backup;
+use crate::browser;
 use crate::decrypt::{self, Decryptor};
 use crate::filework;
 use crate::haptics::Haptics;
@@ -1423,6 +1424,9 @@ struct Pages<'a> {
     plugged: Option<Plugged>,
     seen: Option<String>,
     drive_at: Instant,
+    /// The sandboxed browser, up while its page is open: it goes with the
+    /// page, and what it has under way goes with it.
+    browser: Option<browser::Worker>,
 }
 
 impl<'a> Pages<'a> {
@@ -1710,6 +1714,7 @@ impl<'a> Pages<'a> {
             plugged: None,
             seen: None,
             drive_at: Instant::now(),
+            browser: None,
         })
     }
 
@@ -1919,6 +1924,7 @@ impl<'a> Pages<'a> {
         self.skyward_told(now)?;
         self.decrypt_told(now)?;
         self.shell_told()?;
+        self.browser_told(now);
         self.take_in(drive_told, now)?;
         self.offer_storage(now)
     }
@@ -2124,6 +2130,9 @@ impl<'a> Pages<'a> {
         if let Some(s) = &self.systems_worker {
             fds.push(s.fd());
         }
+        if let Some(b) = &self.browser {
+            fds.push(b.fd());
+        }
         fds.push(self.readings.fd());
         wait(&fds, timeout)
     }
@@ -2136,6 +2145,7 @@ impl<'a> Pages<'a> {
     fn may_sleep(&self) -> Result<bool> {
         let systems_busy = self.systems_worker.as_ref().is_some_and(systems::Worker::busy);
         let busy = self.installer.is_some()
+            || self.browser.is_some()
             || self.eraser.is_some()
             || self.worker.is_some()
             || self.relabeler.is_some()
@@ -2796,6 +2806,54 @@ impl Pages<'_> {
         Ok(())
     }
 
+    /// What the browser tells: how far its runtime has come, the page it
+    /// draws, where it went, and what it downloaded. A page it drew past
+    /// the one the pages hold is given back to draw on again, and a browser
+    /// that did not come up is let go, its page saying why.
+    fn browser_told(&mut self, now: u64) {
+        let Some(b) = &self.browser else { return };
+        let mut ended = false;
+        let mut newest = None;
+        for ev in b.events() {
+            match ev {
+                browser::Event::Phase(phase) => self.app.browser_phase(phase),
+                browser::Event::Status { progress, can_back, can_forward, uri, error } => {
+                    if let Some(why) = &error {
+                        self.app.report(why, now);
+                    }
+                    self.app.browser_status(progress, can_back, can_forward, uri, error);
+                }
+                // Only the last page drawn is shown; the ones it passed on
+                // the way go back into the pool the next one is drawn on.
+                browser::Event::Frame(rgba) => {
+                    if let Some(passed) = newest.replace(rgba) {
+                        b.recycle(passed);
+                    }
+                }
+                browser::Event::Keyboard(show) => self.app.browser_keyboard(show),
+                browser::Event::DownloadStarted { id, name } => self.app.browser_download_started(id, &name, now),
+                browser::Event::DownloadProgress { id, name, percent, received_kib, total_kib } => {
+                    self.app.browser_download_progress(id, &name, percent, received_kib, total_kib);
+                }
+                browser::Event::DownloadFinished { id, name } => self.app.browser_download_finished(id, &name, now),
+                browser::Event::DownloadFailed { id, error } => self.app.browser_download_failed(id, &error, now),
+                browser::Event::DownloadCancelled { id, name } => self.app.browser_download_cancelled(id, &name, now),
+                browser::Event::Failed(why) => {
+                    self.app.browser_failed(why);
+                    ended = true;
+                }
+            }
+        }
+        if let Some(rgba) = newest
+            && let Some(old) = self.app.browser_frame(rgba)
+        {
+            b.recycle(old);
+        }
+        if ended {
+            self.browser = None;
+        }
+    }
+
     /// Internal storage goes to the computer while it is open, and no
     /// erasing or installing could take it away. File transfer that does
     /// not follow, or whose service ended, stops, and the page says why.
@@ -2945,6 +3003,22 @@ impl Pages<'_> {
                 self.installer.as_ref().context("no installer holds an image")?.flash(partition, pick.slots(place, slot));
             }
             Effect::Cancel => self.cancel_install(now)?,
+            // A browser already up is let go first: what it had is gone,
+            // and its page says how far the one now started has come.
+            Effect::StartBrowser => {
+                self.browser = None;
+                let data_open = self.app.state.data.storage_open();
+                match browser::Worker::start(data_open, self.servers.clone()) {
+                    Ok(worker) => self.browser = Some(worker),
+                    Err(e) => self.app.browser_failed(format!("{e:#}")),
+                }
+            }
+            Effect::StopBrowser => self.browser = None,
+            Effect::Browser(cmd) => {
+                if let Some(b) = &self.browser {
+                    b.send(cmd);
+                }
+            }
             Effect::ReadMounts => self.app.set_mounts(self.mounts()),
             Effect::ReadSlots => self.app.set_boot_slots(read_slots()),
             Effect::SetSlot(slot) => self.app.slot_switched(set_slot(slot), now),
