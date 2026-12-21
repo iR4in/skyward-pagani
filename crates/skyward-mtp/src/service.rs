@@ -26,14 +26,13 @@ const READY: &str = "sys.usb.ffs.mtp.ready";
 /// How long the phone waits for the thread to give a storage back.
 const GIVE_BACK: Duration = Duration::from_secs(10);
 
-/// How long init may take to hand the port to what it offers without file
-/// transfer.
+/// How long init may take to hand the port to adb alone.
 const PORT_SWITCH: Duration = Duration::from_secs(5);
 
 enum Message {
-    /// Offer this storage, or none; the sender hears once nothing is under
-    /// way in the storage offered before.
-    Offer(Option<Storage>, Sender<()>),
+    /// Offer these storages, or none; the sender hears once nothing is
+    /// under way in the storages offered before.
+    Offer(Vec<Storage>, Sender<()>),
     Zone(TimeZone),
     Stop,
 }
@@ -86,11 +85,10 @@ impl Service {
                 if let Err(e) = &served {
                     let _ = kmsg(&format!("mtp: file transfer stops: {e:#}"));
                     // The port loses the function with its descriptors, and
-                    // with it adb, unless it goes to what it offers without
-                    // file transfer first.
+                    // with it adb, unless it offers adb alone first.
                     skyward_sys::usb::set_mtp(false);
-                    if skyward_sys::prop("sys.usb.state").is_some_and(|state| skyward_sys::usb::offers_mtp(&state))
-                        && let Err(e) = skyward_sys::usb::switch(skyward_sys::usb::resting(), PORT_SWITCH)
+                    if skyward_sys::prop("sys.usb.state").as_deref() == Some("mtp,adb")
+                        && let Err(e) = skyward_sys::usb::switch("adb", PORT_SWITCH)
                     {
                         let _ = kmsg(&format!("mtp: the port kept file transfer: {e:#}"));
                     }
@@ -113,13 +111,13 @@ impl Service {
         Ok(())
     }
 
-    /// Offer `storage`, or none. Once this returns, nothing the computer
-    /// had under way in the storage offered before goes on: a transfer is
+    /// Offer `storages`, or none. Once this returns, nothing the computer
+    /// had under way in the storages offered before goes on: a transfer is
     /// broken off and long work on files stops.
-    pub fn offer(&self, storage: Option<Storage>) -> Result<()> {
+    pub fn offer(&self, storages: Vec<Storage>) -> Result<()> {
         let (done, given) = mpsc::channel();
         self.stop.store(true, Ordering::Relaxed);
-        self.send(Message::Offer(storage, done))?;
+        self.send(Message::Offer(storages, done))?;
         given.recv_timeout(GIVE_BACK).map_err(|_| anyhow!("the MTP thread has not let go of the storage"))
     }
 
@@ -186,8 +184,8 @@ fn serve(port: &mut Port, mut r: Responder, mut mail: Mailbox) -> Result<()> {
 fn attend(port: &mut Port, r: &mut Responder, mail: &mut Mailbox, transaction: u32) -> Result<bool> {
     while let Some(message) = mail.pending.pop_front() {
         match message {
-            Message::Offer(storage, done) => {
-                let told = r.offer(storage).context("offer the storage")?;
+            Message::Offer(storages, done) => {
+                let told = r.offer(storages).context("offer the storages")?;
                 mail.stop.store(false, Ordering::Relaxed);
                 for e in told {
                     port.event(e.code, transaction, e.param)?;
