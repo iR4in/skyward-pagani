@@ -861,6 +861,24 @@ impl App {
         self.edits += 1;
     }
 
+    /// Text typed away from the phone — the mirror's page in a computer's
+    /// browser — put into what the page holds, as the on-screen keyboard's
+    /// keys put it. A line feed is return, a backspace takes a character
+    /// away, and anything else is typed.
+    pub fn typed_text(&mut self, text: &str, now: u64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for ch in text.chars() {
+            let cap = match ch {
+                '\n' | '\r' => Cap::Enter,
+                '\u{8}' => Cap::Backspace,
+                ' ' => Cap::Space,
+                ch => Cap::Char(ch),
+            };
+            effects.extend(self.act(Action::Type(cap), now));
+        }
+        effects
+    }
+
     /// A key of the on-screen keyboard. A capital lasts one letter; return
     /// opens the first result of a search, and runs a terminal's command.
     fn type_key(&mut self, cap: Cap, now: u64) -> Vec<Effect> {
@@ -1178,6 +1196,18 @@ mod tests {
         assert_eq!(app.screen(), Screen::ScreenOff, "return opens the first result");
         app.key(Key::Back, 0);
         assert_eq!(app.screen(), Screen::Search);
+    }
+
+    #[test]
+    fn text_typed_away_from_the_phone_reaches_the_field_as_its_keys_would() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Search, &f, &i);
+        app.typed_text("bf there", 0);
+        assert_eq!(app.state.search, "bf there", "spaces included");
+        app.typed_text("\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}", 0);
+        assert_eq!(app.state.search, "bf", "a backspace takes one character away");
+        app.typed_text("\n", 0);
+        assert_eq!(app.screen(), Screen::Backup, "a line feed is return, opening the first result");
     }
 
     #[test]

@@ -53,11 +53,14 @@ pub enum Phase {
 }
 
 /// What a browser asked the pages to do.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Input {
     /// A finger at `(x, y)`, in the screen's own pixels.
     Touch { phase: Phase, x: f32, y: f32 },
     Button(Button),
+    /// Text typed on the browser's keyboard: a line feed is return, a
+    /// backspace takes one character away.
+    Type(String),
 }
 
 /// A token for one run: eight small letters, taken from the kernel's random
@@ -251,14 +254,21 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
 fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
     *lock(&shared.heard) = Some(Instant::now());
-    let head = read_head(&mut stream)?;
+    let (head, rest) = read_head(&mut stream)?;
     let Some((method, target, length)) = request_of(&head) else {
         return send(&mut stream, "400 Bad Request", "text/plain; charset=utf-8", b"what?");
     };
     // Taken off the connection whether or not anything reads it, so that
     // the browser is not left writing a body to a closed socket.
     let mut body = vec![0u8; length.min(BODY_MAX)];
-    stream.read_exact(&mut body).ok();
+    let mut got = rest.len().min(body.len());
+    body[..got].copy_from_slice(&rest[..got]);
+    while got < body.len() {
+        match stream.read(&mut body[got..]) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => got += n,
+        }
+    }
     match route(&method, &target, &shared.token) {
         Route::Page => send(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE.as_bytes()),
         Route::Frame => match wait_for_frame(shared) {
@@ -268,6 +278,14 @@ fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
         Route::Act(input) => {
             lock(&shared.input).push(input);
             shared.wake();
+            send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
+        }
+        Route::Type => {
+            let text = String::from_utf8_lossy(&body[..got]).into_owned();
+            if !text.is_empty() {
+                lock(&shared.input).push(Input::Type(text));
+                shared.wake();
+            }
             send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
         }
         Route::Forbidden => send(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", b"the token is missing or wrong"),
@@ -297,17 +315,22 @@ fn wait_for_frame(shared: &Shared) -> Option<Vec<u8>> {
 
 /// The head of a request, as it comes: every byte up to the empty line that
 /// ends it, and nothing after.
-fn read_head(stream: &mut TcpStream) -> Result<String> {
-    let mut head: Vec<u8> = Vec::new();
+/// The head, and whatever came in the same read after the empty line that
+/// ends it — a body would be lost if that were read and thrown away with
+/// the head.
+fn read_head(stream: &mut TcpStream) -> Result<(String, Vec<u8>)> {
+    let mut seen: Vec<u8> = Vec::new();
     let mut buf = [0u8; 1024];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() <= BODY_MAX {
+    while !seen.windows(4).any(|w| w == b"\r\n\r\n") && seen.len() <= BODY_MAX {
         let n = stream.read(&mut buf).context("read a request")?;
         if n == 0 {
             break;
         }
-        head.extend_from_slice(&buf[..n]);
+        seen.extend_from_slice(&buf[..n]);
     }
-    Ok(String::from_utf8_lossy(&head).into_owned())
+    let split = seen.windows(4).position(|w| w == b"\r\n\r\n").map_or(seen.len(), |at| at + 4);
+    let (head, rest) = seen.split_at(split);
+    Ok((String::from_utf8_lossy(head).into_owned(), rest.to_vec()))
 }
 
 /// A request's method and target, and how long the body after its head is,
@@ -329,7 +352,7 @@ fn request_of(head: &str) -> Option<(String, String, usize)> {
 }
 
 /// What a request asks for, once its token has been looked at.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Route {
     /// The page a browser shows.
     Page,
@@ -337,6 +360,8 @@ enum Route {
     Frame,
     /// A touch or a button for the pages to act on.
     Act(Input),
+    /// Text typed on the browser's keyboard, in the request's body.
+    Type,
     /// A request without the token, or with another.
     Forbidden,
     /// Nothing this server answers.
@@ -355,6 +380,7 @@ fn route(method: &str, target: &str, token: &str) -> Route {
         ("GET", "/frame.png") => Route::Frame,
         ("POST", "/touch") => touch_of(query).map_or(Route::Elsewhere, Route::Act),
         ("POST", "/key") => key_of(query).map_or(Route::Elsewhere, Route::Act),
+        ("POST", "/type") => Route::Type,
         _ => Route::Elsewhere,
     }
 }
@@ -403,36 +429,71 @@ fn send(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) -> Result
 }
 
 /// The page a browser shows: the picture, asked for again and again while
-/// it is looked at, and the clicks and buttons sent back. The picture is
-/// the screen itself, one pixel of it for one pixel of the screen, so a
-/// point on the picture is a point on the screen.
+/// it is looked at, and the clicks, buttons and typing sent back. The
+/// picture is the screen itself, one pixel of it for one pixel of the
+/// screen, so a point on the picture is a point on the screen.
+///
+/// Three misses in a row read as the pages having gone — the recovery was
+/// left — so the picture dims, the controls go dead and the page says so,
+/// rather than keeping the last picture up as though it were live.
 const PAGE: &str = r#"<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skyward</title>
 <style>
-body{margin:0;background:#111;color:#ddd;font:14px sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px}
-#f{max-height:78vh;width:auto;touch-action:none;user-select:none;cursor:crosshair;background:#000;min-width:120px;min-height:200px}
-button{font:inherit;padding:6px 14px;margin:0 4px}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+ background:radial-gradient(115% 85% at 50% 0,#16191e 0,#08090b 72%);color:#e7e9ee;
+ font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#screen{max-height:calc(100vh - 190px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
+ box-shadow:0 0 0 1px #2b2f36,0 20px 55px -14px #000;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-drag:none;
+ transition:opacity .25s,filter .25s}
+#keys{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;color:#e7e9ee;background:#1b1f25;border:1px solid #2d323b;border-radius:11px;
+ padding:9px 15px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s}
+button:hover{background:#242a32;border-color:#3c434e}
+button:active{transform:translateY(1px)}
+#type{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
+ min-width:min(340px,88vw);outline:none;transition:border-color .15s,box-shadow .15s}
+#type::placeholder{color:#6c7482}
+#type:focus{border-color:#4c8dff;box-shadow:0 0 0 3px #4c8dff26}
+#status{min-height:17px;font-size:12px;color:#7d8695}
+#status.bad{color:#ff9090}
+body.gone #screen{opacity:.16;filter:grayscale(1)}
+body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
 </style>
-<img id="f" alt="">
-<div>
+<img id="screen" alt="" width="1216" height="2640">
+<div id="keys">
 <button id="back">&#9664; Back</button>
 <button id="power">&#9211; Power</button>
 <button id="voldown">Vol &#8722;</button>
 <button id="volup">Vol +</button>
 </div>
-<div id="s">waiting for the phone</div>
+<input id="type" placeholder="type here &mdash; Enter sends, Backspace deletes" autocomplete="off" spellcheck="false">
+<div id="status">waiting for the phone</div>
 <script>
 const k = new URLSearchParams(location.search).get('k');
-const f = document.getElementById('f');
-const s = document.getElementById('s');
+const f = document.getElementById('screen');
+const s = document.getElementById('status');
+const t = document.getElementById('type');
+let misses = 0;
 // One picture is asked for after the one before it has come, so the phone
 // is only ever drawing for a browser that is looking at it.
 function look() {
   const next = new Image();
-  next.onload = () => { f.src = next.src; s.textContent = ''; setTimeout(look, 20); };
-  next.onerror = () => { s.textContent = 'the phone is not answering'; setTimeout(look, 500); };
+  next.onload = () => {
+    f.src = next.src; misses = 0;
+    document.body.classList.remove('gone'); s.className = ''; s.textContent = '';
+    setTimeout(look, 20);
+  };
+  next.onerror = () => {
+    if (++misses === 3) {
+      document.body.classList.add('gone'); s.className = 'bad';
+      s.textContent = 'the phone left the recovery \u2014 go back in and open this page again';
+    }
+    setTimeout(look, 600);
+  };
   next.src = '/frame.png?k=' + k + '&t=' + Date.now();
 }
 function point(e) {
@@ -443,6 +504,9 @@ function point(e) {
 function touch(a, x, y) {
   return fetch('/touch?k=' + k + '&a=' + a + '&x=' + x + '&y=' + y, {method: 'POST'});
 }
+function type(text) {
+  return fetch('/type?k=' + k, {method: 'POST', body: text});
+}
 let down = false;
 f.addEventListener('pointerdown', e => { f.setPointerCapture(e.pointerId); down = true; touch('down', ...point(e)); e.preventDefault(); });
 f.addEventListener('pointermove', e => { if (down) touch('move', ...point(e)); });
@@ -452,6 +516,14 @@ f.draggable = false;
 for (const b of ['back', 'power', 'voldown', 'volup']) {
   document.getElementById(b).onclick = () => fetch('/key?k=' + k + '&b=' + b, {method: 'POST'});
 }
+// What is typed goes to the phone as it is typed, so the box empties at
+// once; return and backspace are keys of their own rather than text.
+t.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); type('\n'); }
+  else if (e.key === 'Backspace' && t.value === '') { e.preventDefault(); type('\b'); }
+});
+t.addEventListener('input', () => { const v = t.value; t.value = ''; if (v) type(v); });
+document.addEventListener('keydown', e => { if (e.target !== t && !e.metaKey && !e.ctrlKey) t.focus(); });
 look();
 </script>
 "#;
@@ -497,6 +569,9 @@ mod tests {
         assert_eq!(route("POST", "/touch?k=abcd1234&a=up&x=0&y=0", t), Route::Act(Input::Touch { phase: Phase::Up, x: 0.0, y: 0.0 }));
         assert_eq!(route("POST", "/key?k=abcd1234&b=back", t), Route::Act(Input::Button(Button::Back)));
         assert_eq!(route("POST", "/key?k=abcd1234&b=voldown", t), Route::Act(Input::Button(Button::VolumeDown)));
+        assert_eq!(route("POST", "/type?k=abcd1234", t), Route::Type, "typing comes back in the body");
+        assert_eq!(route("GET", "/type?k=abcd1234", t), Route::Elsewhere, "typing arrives as a POST");
+        assert_eq!(route("POST", "/type", t), Route::Forbidden);
         assert_eq!(route("GET", "/other?k=abcd1234", t), Route::Elsewhere);
         assert_eq!(route("GET", "/touch?k=abcd1234&a=down&x=1&y=2", t), Route::Elsewhere, "a click arrives as a POST");
     }
@@ -526,8 +601,9 @@ mod tests {
 
         let page = ask(port, "GET /?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n");
         assert!(page.starts_with("HTTP/1.1 200 OK"), "{page}");
-        assert!(page.contains("<img id=\"f\""), "{page}");
+        assert!(page.contains("<img id=\"screen\""), "{page}");
         assert!(page.contains("/frame.png?k="), "{page}");
+        assert!(page.contains("<input id=\"type\""), "the page takes typing: {page}");
 
         let away = ask(port, "GET /frame.png HTTP/1.1\r\nHost: x\r\n\r\n");
         assert!(away.starts_with("HTTP/1.1 403 Forbidden"), "{away}");
@@ -540,6 +616,13 @@ mod tests {
         let keyed = ask(port, "POST /key?k=abcd1234&b=power HTTP/1.1\r\nHost: x\r\n\r\n");
         assert!(keyed.starts_with("HTTP/1.1 204"), "{keyed}");
         assert_eq!(server.take(), vec![Input::Button(Button::Power)]);
+
+        let typed = ask(port, "POST /type?k=abcd1234 HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\nhi");
+        assert!(typed.starts_with("HTTP/1.1 204"), "{typed}");
+        assert_eq!(server.take(), vec![Input::Type("hi".into())]);
+        let empty = ask(port, "POST /type?k=abcd1234 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
+        assert!(empty.starts_with("HTTP/1.1 204"), "{empty}");
+        assert!(server.take().is_empty(), "an empty typing is nothing to act on");
 
         let nothing = ask(port, "GET /nope?k=abcd1234 HTTP/1.1\r\nHost: x\r\n\r\n");
         assert!(nothing.starts_with("HTTP/1.1 404"), "{nothing}");

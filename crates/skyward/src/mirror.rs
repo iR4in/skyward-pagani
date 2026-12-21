@@ -98,6 +98,7 @@ pub fn act(app: &mut App, fonts: &Fonts, info: &DeviceInfo, now: u64) -> Vec<Eff
             }
             Input::Touch { phase: Phase::Move, x, y } => effects.extend(app.touch(Touch::Move(0, x, y), fonts, now)),
             Input::Touch { phase: Phase::Up, .. } => effects.extend(app.touch(Touch::Up(0), fonts, now)),
+            Input::Type(text) => effects.extend(app.typed_text(&text, now)),
             Input::Button(button) => {
                 let key = match button {
                     Button::Back => Key::Back,
