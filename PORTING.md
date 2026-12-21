@@ -54,11 +54,17 @@
 （`3a4559023b485e2a96844e6385c6eed674b145bc832f55a049a3a2a55096b823`）。
 打包时以它为底包，CI 里会先解压再 `sha256sum --check`。
 
-### 3. 上游修的一个 bug
+### 3. 上游修的 bug（两处）
 
 `skyward-ui/src/app/mod.rs::row_part` 原来按画布高度裁要按键的行，可这台手机的高级页比屏幕高
 （内容 2950 px / 屏 2640 px），按住靠下的行时 `crop` 会越界触发 `assert`。改成按「已持有的那一段」
 和列宽裁，并加了 `row_part_tests`。`skyward-preview` 所以能从 abort 变成 354 张图全过。
+
+另一处：`skyward-modules/src/lib.rs::source_dir` 把 `system_dlkm` 的模块目录写死成
+`/system_dlkm/flatten/lib/modules`（小米那几台的布局），而这台 ColorOS 是 `/system_dlkm/lib/modules`，
+于是 `rfkill.ko` 找不到、WLAN 起不来（真机报 `rfkill.ko is in none of [...]`）。改成先看在不在
+`flatten/lib/modules`，在就照旧、不在就用分区自己的 `lib/modules`（`source_dir_at(root, …)` 可测，
+两个布局都有单测）。
 
 ### 4. CI
 
@@ -100,7 +106,7 @@
 
 ## 验证
 
-- `cargo test --locked --workspace`：**1259 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
+- `cargo test --locked --workspace`：**1261 passed**；`cargo clippy --locked --workspace --all-targets -- -D warnings`
   （CI 还会跑 aarch64 的 `cargo ndk clippy` 与整机二进制构建）
 - `skyward-preview --lang zh-CN`：**363 张**页面渲染，exit 0、无溢出告警
 - 解包 CI 产物核对：`init.rc` 里 `phoenix_recovery` 只剩注释、原厂二进制还在、`skyward/device.toml`
