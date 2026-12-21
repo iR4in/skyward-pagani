@@ -6,6 +6,68 @@ English | [简体中文](README.zh-CN.md)
 
 Skyward is a recovery written in Rust, from scratch.
 
+> ## This fork: OnePlus 13T (`pagani`)
+
+This is a fork of [kirklin/skyward](https://github.com/kirklin/skyward) that builds for one
+phone only, the **OnePlus 13T** (PKX110, codename `pagani`, platform `sun`, SM8750),
+running ColorOS 16 / Android 16 (SDK 36).
+
+Its recovery is built on the recovery partition **read off this phone**:
+`PKX110_16.0.3.502(CN01)`, 104 857 600 bytes, sha256
+`3a4559023b485e2a96844e6385c6eed674b145bc832f55a049a3a2a55096b823` — OnePlus publishes no
+package at an address the packer reads, so the phone's own `recovery_a` is the base. It is
+kept as `stock/pagani/recovery.img.zst` (zstd -19, 31 572 248 bytes) beside
+`recovery.img.sha256`; CI unpacks it and checks that hash before packing. No Xiaomi stock
+image is used.
+
+`devices/pagani.toml` carries what this phone reported (the readings and where they came
+from are in [PORTING.md](PORTING.md)):
+
+| | |
+| --- | --- |
+| Display | 1216 × 2640, 560 dpi, 6.32″, corner radius 154 px |
+| Touch | `oplus_bsp_synaptics_tcm2` (Synaptics S3910 over SPI) |
+| Vibration | `qcom-hv-haptics`, `t_lra_us` = 5882 µs (170 Hz) |
+| WLAN | `qca_cld3_peach_v2` + `rfkill` (system_dlkm), firmware in `modem`, config in `/vendor/etc/wifi/peach_v2` |
+| NFC / secure element | `nxp-nci`, `/dev/nq-nci` handed to `nfc:nfc` at 0660 |
+| Battery | ADSP started once `modem` is mounted, so the charger driver finds PMIC GLINK |
+| Keys and calibration | `persist` mounted at `/mnt/vendor/persist` |
+| Thermals | `/vendor/bin/init.kernel.post_boot.sh` |
+| Stock recovery | `recovery.supervisor = "phoenix_recovery"` — that critical service is cut from the stock `init.rc` at pack time |
+| Backup / wipe | `modemst1`, `modemst2`, `fsg`, `fsc`, `persist`; the data backup leaves the secure world's folders out |
+
+### What this fork adds
+
+| Feature | What it does |
+| --- | --- |
+| FTP file server | Listens from 2121 up, anonymous, root is internal storage; the Advanced page shows `ftp://<address>:<port>` |
+| Virtual SD card | The multi-system toolbox's partition, mounted at `/rannkiSD` where the phone has one; a place to browse, install from, keep backups on, and a second storage over file transfer — offered while internal storage is still locked |
+| Packages checked by every name | `pagani`, `OP60F5L1`, `PKX110`, `ossi` |
+| Kept screen lock | The lock is kept on `/metadata/skyward/unlock` (0600, in the clear) so the pages come up without it; a switch on the decrypt page, deletion on the settings page |
+| Control centre | Pulled down from the top of the screen |
+| Root solution modules | Read, serve, remove and install the modules of Magisk, KernelSU and APatch |
+| Built-in browser | WPE WebKit runtime, fetched on first use (≈41 MB xz) and kept in a chroot jail |
+| Settings backup | Save the settings to internal storage and read them back |
+| Screen mirror | Open `http://<address>:<port>/?k=<token>` on the computer to see the pages and click them |
+| Device info | CPU loads and frequencies, memory, battery, thermals, storage, boot details |
+
+### Flashing this fork
+
+Unzip the zip from [this fork's releases](https://github.com/iR4in/skyward-pagani/releases)
+(CI also leaves an artifact on every push) and, with the bootloader unlocked and the phone
+in fastboot mode, flash both slots:
+
+```sh
+fastboot flash recovery_a skyward-…-pagani-PKX110_16.0.3.502(CN01).img
+fastboot flash recovery_b skyward-…-pagani-PKX110_16.0.3.502(CN01).img
+```
+
+CI builds and checks it: `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace`, an aarch64 `cargo ndk clippy`, the image, and its
+packing. The image has not been tried on the phone yet.
+
+Everything below is upstream's documentation and still describes this tree.
+
 <p align="center">
   <img src="assets/home.png" width="30%" alt="Home">
   <img src="assets/settings-dark.png" width="30%" alt="Settings in dark mode">
@@ -146,7 +208,7 @@ not been verified.
 ## Installing Skyward
 
 Skyward needs an unlocked bootloader. Download the zip for your phone from
-[Releases](https://github.com/kirklin/skyward/releases), where each shows as the
+[this fork's Releases](https://github.com/iR4in/skyward-pagani/releases), where each shows as the
 phone's model and codename, such as Xiaomi 17 Ultra (nezha). Check it against
 `SHA256SUMS`, unzip it, and flash the image inside to the recovery partition of
 the slot the phone runs from, with the phone in fastboot mode:

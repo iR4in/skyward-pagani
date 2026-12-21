@@ -6,6 +6,63 @@
 
 Skyward 是使用 Rust 编写的 recovery，从零开始编写。
 
+> ## 这一支：一加 13T（`pagani`）
+
+这是 [kirklin/skyward](https://github.com/kirklin/skyward) 的分支，只为一部手机构建：
+**一加 13T**（PKX110，代号 `pagani`，平台 `sun`，骁龙 8 至尊版），系统 ColorOS 16 / Android 16（SDK 36）。
+
+它的 recovery 是**用这台手机自己读出来的 recovery 分区**打的底：`PKX110_16.0.3.502(CN01)`，
+104 857 600 字节，sha256 `3a4559023b485e2a96844e6385c6eed674b145bc832f55a049a3a2a55096b823`
+—— 一加不发布打包工具能直接下载的全量包，所以底包是本机的 `recovery_a`。它以
+`stock/pagani/recovery.img.zst`（zstd -19，31 572 248 字节）和 `recovery.img.sha256`
+留在仓库里，CI 打包前会解压并校验这个哈希。没有用到任何小米的原厂镜像。
+
+`devices/pagani.toml` 里全是这台手机自己报出来的数（出处见 [PORTING.md](PORTING.md)）：
+
+| | |
+| --- | --- |
+| 屏幕 | 1216 × 2640，560 dpi，6.32 英寸，圆角 154 px |
+| 触摸 | `oplus_bsp_synaptics_tcm2`（Synaptics S3910，走 SPI） |
+| 振动 | `qcom-hv-haptics`，`t_lra_us` = 5882 µs（170 Hz） |
+| WLAN | `qca_cld3_peach_v2` + `rfkill`（system_dlkm），固件在 `modem`，配置在 `/vendor/etc/wifi/peach_v2` |
+| NFC / 安全元件 | `nxp-nci`，`/dev/nq-nci` 以 0660 交给 `nfc:nfc` |
+| 电池 | 挂上 `modem` 后启动 ADSP，充电驱动才能找到 PMIC GLINK |
+| 密钥与校准 | `persist` 挂到 `/mnt/vendor/persist` |
+| 温控 | `/vendor/bin/init.kernel.post_boot.sh` |
+| 原厂 recovery | `recovery.supervisor = "phoenix_recovery"` —— 打包时从原厂 `init.rc` 删掉这个 critical 服务 |
+| 备份 / 清除 | `modemst1`、`modemst2`、`fsg`、`fsc`、`persist`；data 备份跳过安全世界的目录 |
+
+### 这一支加了什么
+
+| 功能 | 做什么 |
+| --- | --- |
+| FTP 文件服务器 | 从 2121 往上找空端口，匿名，根是内部存储；高级页显示 `ftp://<地址>:<端口>` |
+| 虚拟 SD 卡 | 多系统工具箱的分区，手机上有就挂到 `/rannkiSD`；能浏览、安装、存备份，并在文件传输里当第二块存储 —— 内部存储还锁着时也能用 |
+| 装包机型多名字 | `pagani`、`OP60F5L1`、`PKX110`、`ossi` 任一都对得上 |
+| 保留锁屏密码 | 密码存在 `/metadata/skyward/unlock`（0600，明文），开机不用再输；解密页有开关，设置页能删掉 |
+| 下拉控制中心 | 从屏幕顶部往下拉 |
+| root 方案模块 | 读取、启用/停用、移除、安装 Magisk / KernelSU / APatch 的模块 |
+| 内置浏览器 | 首次使用时下载 WPE WebKit 运行时（约 41 MB xz），跑在 chroot 沙箱里 |
+| 设置备份 | 把设置存到内部存储，并读回来 |
+| 屏幕镜像 | 在电脑浏览器打开 `http://<地址>:<端口>/?k=<令牌>`，能看页面也能点 |
+| 设备信息 | CPU 占用与频率、内存、电池、温度、存储、开机信息 |
+
+### 刷入这一支
+
+在 [本分支的 Releases](https://github.com/iR4in/skyward-pagani/releases) 下载 zip（每次
+push 的 CI 也会留一份 artifact），解锁后在 fastboot 模式下刷两个槽位：
+
+```sh
+fastboot flash recovery_a skyward-…-pagani-PKX110_16.0.3.502(CN01).img
+fastboot flash recovery_b skyward-…-pagani-PKX110_16.0.3.502(CN01).img
+```
+
+CI 会跑 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
+`cargo test --locked --workspace`、aarch64 的 `cargo ndk clippy`，再打出镜像并打包。
+镜像还没有在真机上刷过。
+
+以下内容是上游的文档，对本树仍然适用。
+
 <p align="center">
   <img src="assets/home.png" width="30%" alt="首页">
   <img src="assets/settings-dark.png" width="30%" alt="深色模式下的设置">
@@ -120,7 +177,7 @@ Skyward 是使用 Rust 编写的 recovery，从零开始编写。
 
 ## 安装 Skyward
 
-Skyward 需要已解锁的 bootloader。从 [Releases](https://github.com/kirklin/skyward/releases) 下载对应机型的 zip，每个文件都标有机型和代号，例如 Xiaomi 17 Ultra (nezha)。使用 `SHA256SUMS` 核对并解压之后，在手机处于 fastboot 模式的时候，把其中的镜像刷入当前运行槽位的 recovery 分区：
+Skyward 需要已解锁的 bootloader。从 [本分支的 Releases](https://github.com/iR4in/skyward-pagani/releases) 下载对应机型的 zip，每个文件都标有机型和代号，例如 Xiaomi 17 Ultra (nezha)。使用 `SHA256SUMS` 核对并解压之后，在手机处于 fastboot 模式的时候，把其中的镜像刷入当前运行槽位的 recovery 分区：
 
 ```sh
 unzip skyward-v0.6.1-nezha-OS4.0.4.0.XPACNXM.zip
