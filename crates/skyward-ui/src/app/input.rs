@@ -58,6 +58,18 @@ impl App {
         }
         self.stir(now);
         self.keep_keys_of_page();
+        // The control centre takes the finger while it is up, and the top of
+        // the screen pulls it down when it is not: the pages under it, and
+        // both panes of a split view, see nothing of the touch.
+        if let Touch::Down(_, x, y) = ev
+            && self.finger.is_none()
+            && self.shade_down(x, y, now)
+        {
+            self.tracker.clear();
+            self.tracker.add(now, y);
+            self.finger = Some(finger);
+            return Vec::new();
+        }
         // The page follows the first finger to come down off the keys; any
         // other finger only types.
         let leads = self.finger == Some(finger);
@@ -296,6 +308,16 @@ impl App {
                     self.drag_by(last - y);
                     self.drag = Drag::Scroll { last: y };
                 }
+                Drag::Shade { start, level, scrim, last, moved, .. } => {
+                    self.tracker.add(now, y);
+                    self.shade_pull(y, start, level);
+                    let moved = moved || (y - start).abs() > slop;
+                    self.drag = Drag::Shade { start, level, scrim, last: y, down: y > last, moved };
+                }
+                Drag::ShadeSlider(which, track) => {
+                    self.set_shade_level(which, track, x);
+                    self.drag = Drag::ShadeSlider(which, track);
+                }
                 Drag::Edge { start, from_left, armed, cy, .. } => {
                     let travel = if from_left { x - start } else { start - x };
                     let ready = travel > m.dp(BACK_SWIPE_DP);
@@ -395,6 +417,9 @@ impl App {
                     }
                 }
                 Drag::Edge { armed: true, .. } => fx.extend(self.back(now)),
+                Drag::Shade { scrim, down, moved, level, .. } => self.shade_let_go(now, scrim, down, moved, level),
+                Drag::ShadeSlider(Slider::Vibration, _) if self.state.vibrate => fx.push(Effect::Haptic),
+                Drag::ShadeSlider(..) => {}
                 Drag::Edge { start, from_left, x, cy, .. } => {
                     // Short of going back, the cue sinks back into the edge.
                     let travel = if from_left { x - start } else { start - x };
@@ -570,7 +595,12 @@ impl App {
         match key {
             Key::Back => {
                 self.button = Some((key, Press::Spent));
-                self.act(Action::Back, at)
+                if self.shade_shown() {
+                    self.settle_shade(at, false);
+                    Vec::new()
+                } else {
+                    self.act(Action::Back, at)
+                }
             }
             Key::VolumeUp | Key::VolumeDown => {
                 let down = key == Key::VolumeDown;
