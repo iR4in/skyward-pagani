@@ -73,10 +73,12 @@ CI 在打包前解压它并校验这个哈希。跟原厂镜像相比，打出�
 需要已解锁的 bootloader。从 [Releases](https://github.com/iR4in/skyward-pagani/releases)
 下载 zip（或取某次 CI 运行里的 Artifacts），手机在 fastboot 模式下：
 
+zip 的名字带构建用的版本号，里面的镜像是 `skyward-<版本>-pagani.img`。
+
 ```sh
 unzip 'skyward-…-pagani-PKX110_16.0.3.502(CN01).zip'
-fastboot flash recovery_a 'skyward-…-pagani-PKX110_16.0.3.502(CN01).img'
-fastboot flash recovery_b 'skyward-…-pagani-PKX110_16.0.3.502(CN01).img'
+fastboot flash recovery_a 'skyward-…-pagani.img'
+fastboot flash recovery_b 'skyward-…-pagani.img'
 fastboot reboot recovery
 ```
 

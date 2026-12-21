@@ -79,10 +79,12 @@ Needs an unlocked bootloader. Take the zip from
 [Releases](https://github.com/iR4in/skyward-pagani/releases) — or from a CI run's
 Artifacts — and, with the phone in fastboot mode:
 
+The zip is named for the build it was made on; the image inside is `skyward-<version>-pagani.img`.
+
 ```sh
 unzip 'skyward-…-pagani-PKX110_16.0.3.502(CN01).zip'
-fastboot flash recovery_a 'skyward-…-pagani-PKX110_16.0.3.502(CN01).img'
-fastboot flash recovery_b 'skyward-…-pagani-PKX110_16.0.3.502(CN01).img'
+fastboot flash recovery_a 'skyward-…-pagani.img'
+fastboot flash recovery_b 'skyward-…-pagani.img'
 fastboot reboot recovery
 ```
 
