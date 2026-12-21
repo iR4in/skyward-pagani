@@ -443,27 +443,36 @@ const PAGE: &str = r#"<!doctype html>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+body{margin:0;min-height:100vh;padding:16px;display:flex;flex-direction:row;align-items:flex-start;justify-content:center;gap:18px;
  background:radial-gradient(115% 85% at 50% 0,#16191e 0,#08090b 72%);color:#e7e9ee;
  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#screen{max-height:calc(100vh - 190px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
+#side{display:flex;flex-direction:column;gap:9px;width:212px;flex:none}
+#side button,#side input{width:100%}
+#screen{max-height:calc(100vh - 32px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
  box-shadow:0 0 0 1px #2b2f36,0 20px 55px -14px #000;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-drag:none;
  transition:opacity .25s,filter .25s}
-#keys{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#keys{display:flex;flex-direction:column;gap:8px}
 button{font:inherit;color:#e7e9ee;background:#1b1f25;border:1px solid #2d323b;border-radius:11px;
  padding:9px 15px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s}
 button:hover{background:#242a32;border-color:#3c434e}
 button:active{transform:translateY(1px)}
 #type{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
- min-width:min(340px,88vw);outline:none;transition:border-color .15s,box-shadow .15s}
+ min-width:0;outline:none;transition:border-color .15s,box-shadow .15s}
 #type::placeholder{color:#6c7482}
 #type:focus{border-color:#4c8dff;box-shadow:0 0 0 3px #4c8dff26}
 #status{min-height:17px;font-size:12px;color:#7d8695}
 #status.bad{color:#ff9090}
 body.gone #screen{opacity:.16;filter:grayscale(1)}
 body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
+/* A narrow window puts the keys back under the picture, in a row. */
+@media (max-width:760px){
+ body{flex-direction:column;align-items:center}
+ #side{width:auto;max-width:100%}
+ #keys{flex-direction:row;flex-wrap:wrap;justify-content:center}
+}
 </style>
 <img id="screen" alt="" width="1216" height="2640">
+<div id="side">
 <div id="keys">
 <button id="back">&#9664; Back</button>
 <button id="power">&#9211; Power</button>
@@ -472,6 +481,7 @@ body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
 </div>
 <input id="type" placeholder="type here &mdash; Enter sends, Backspace deletes" autocomplete="off" spellcheck="false">
 <div id="status">waiting for the phone</div>
+</div>
 <script>
 const k = new URLSearchParams(location.search).get('k');
 const f = document.getElementById('screen');
