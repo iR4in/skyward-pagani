@@ -24,6 +24,13 @@ impl App {
                 } else {
                     self.open(s);
                 }
+                // The check-up page reads the phone's files once, as it
+                // opens: read again for every band it is drawn in, the phone
+                // would have moved on and the page would draw two different
+                // halves.
+                if s == Screen::Checkup {
+                    self.state.checks = Some(crate::checkup::now());
+                }
                 return self.arrive_at(s);
             }
             Action::OpenData => return self.open_data(),

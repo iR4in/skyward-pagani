@@ -71,6 +71,14 @@ pub fn collect(root: &Path) -> Vec<Check> {
     add("Kernel modules", "驱动来源：触摸、振动、NFC、WLAN", loaded > 0, format!("{loaded} loaded"));
     let wlan = modules.lines().find(|line| line.contains("qca_cld") || line.starts_with("wlan")).map(|line| line.split_whitespace().next().unwrap_or("").to_string());
     add("WLAN module", "WLAN 联网：FTP、镜像、系统更新、浏览器", wlan.is_some(), wlan.clone().unwrap_or_else(|| "not loaded".into()));
+    let iface = fs::read_dir(root.join("sys/class/net"))
+        .map(|dirs| {
+            dirs.flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .find(|name| name.starts_with("wlan"))
+        })
+        .unwrap_or(None);
+    add("WLAN interface", "WLAN 联网：FTP、镜像、系统更新、浏览器", iface.is_some(), iface.clone().unwrap_or_else(|| "no wlan device".into()));
     for (name, folder) in [("Modules: vendor_dlkm", "vendor_dlkm/lib/modules"), ("Modules: system_dlkm", "system_dlkm/lib/modules")] {
         let ko = count(&root.join(folder), "ko");
         let said = match ko {
@@ -79,6 +87,36 @@ pub fn collect(root: &Path) -> Vec<Check> {
         };
         add(name, "驱动加载：模块从这里读出来", ko > 0, said);
     }
+
+    // The phone's own services: the ADSP the battery and thermal readings
+    // come through, the clock, the graphics buffers the pages and the
+    // browser are drawn in, and the kernel's input events.
+    let adsp = fs::read_dir(root.join("sys/class/remoteproc"))
+        .map(|dirs| {
+            dirs.flatten().any(|entry| {
+                // The folder is numbered; what it is called is in `name`.
+                let name = text(&entry.path().join("name")).unwrap_or_default();
+                let state = text(&entry.path().join("state")).unwrap_or_default();
+                name.contains("adsp") && state == "running"
+            })
+        })
+        .unwrap_or(false);
+    add("ADSP", "电量和温度读数：充电与温控的 PMIC 服务在 ADSP 上", adsp, if adsp { "running".into() } else { "not running".into() });
+    let clock = text(&root.join("sys/class/rtc/rtc0/since_epoch")).and_then(|t| t.parse::<u64>().ok());
+    add("Clock (RTC)", "时间：日志时间戳和文件时间", clock.is_some(), match clock {
+        Some(seconds) => format!("{seconds} s since epoch"),
+        None => UNREAD.into(),
+    });
+    for (name, path, affects) in [
+        ("Graphics: kgsl", "dev/kgsl-3d0", "画面合成和内置浏览器的图形加速"),
+        ("Graphics: dma-heap", "dev/dma_heap/system", "显示缓冲和内置浏览器的内存分配"),
+    ] {
+        add(name, affects, root.join(path).exists(), format!("/{path}"));
+    }
+    let inputs = fs::read_dir(root.join("dev/input"))
+        .map(|dirs| dirs.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("event")).count())
+        .unwrap_or(0);
+    add("Input events", "触摸事件：点按和滑动送到页面的那条路", inputs > 0, format!("{inputs} event devices"));
 
     // The USB functions this recovery serves, and where its files are.
     for (name, folder) in [("USB: adb", "dev/usb-ffs/adb"), ("USB: file transfer", "dev/usb-ffs/mtp")] {
@@ -104,6 +142,21 @@ pub fn collect(root: &Path) -> Vec<Check> {
         (_, true) => format!("{} partitions", names.len()),
         (_, false) => format!("missing {}", missing.join(", ")),
     });
+
+    let persist = root.join("mnt/vendor/persist").exists();
+    add("Persist mount", "persist 分区：传感器校准与指纹数据，刷机时要挂上", persist, "/mnt/vendor/persist".into());
+
+    // What the recovery hands the installed system: SELinux labels, the
+    // root solution's modules, and the tools that install, wipe and log use.
+    let selinux = root.join("sys/fs/selinux").exists();
+    add("SELinux", "装包后修复文件上下文、让系统能开机", selinux, "/sys/fs/selinux".into());
+    let modules_dir = root.join("data/adb/modules");
+    add("Root modules", "root 模块管理：列出和安装模块（需先解密）", modules_dir.is_dir(), "/data/adb/modules".into());
+    let metadata = text(&root.join("metadata/skyward/unlock")).is_some();
+    add("Saved unlock", "记住的锁屏密码：下次解密 data 不用再输入", metadata, "/metadata/skyward/unlock".into());
+    for (name, path) in [("Tool: losetup", "system/bin/losetup"), ("Tool: sh", "system/bin/sh"), ("Tool: logcat", "system/bin/logcat")] {
+        add(name, "安装镜像、终端、导出日志", root.join(path).exists(), format!("/{path}"));
+    }
 
     checks
 }
@@ -191,6 +244,20 @@ mod tests {
             put(root, &format!("dev/usb-ffs/adb/{ep}"), "");
             put(root, &format!("dev/usb-ffs/mtp/{ep}"), "");
         }
+        put(root, "sys/class/remoteproc/remoteproc3/name", "3000000.remoteproc-adsp\n");
+        put(root, "sys/class/remoteproc/remoteproc3/state", "running\n");
+        put(root, "sys/class/rtc/rtc0/since_epoch", "1766300000\n");
+        for device in ["dev/kgsl-3d0", "dev/dma_heap/system", "dev/input/event0", "dev/input/event1"] {
+            put(root, device, "");
+        }
+        fs::create_dir_all(root.join("sys/class/net/wlan0")).unwrap();
+        fs::create_dir_all(root.join("mnt/vendor/persist")).unwrap();
+        fs::create_dir_all(root.join("sys/fs/selinux")).unwrap();
+        fs::create_dir_all(root.join("data/adb/modules")).unwrap();
+        put(root, "metadata/skyward/unlock", "1234");
+        for tool in ["losetup", "sh", "logcat"] {
+            put(root, &format!("system/bin/{tool}"), "");
+        }
         fs::create_dir_all(root.join("sdcard/DCIM")).unwrap();
         for part in ["super", "recovery_a", "recovery_b"] {
             put(root, &format!("dev/block/by-name/{part}"), "");
@@ -200,6 +267,7 @@ mod tests {
         let failed: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
         assert!(checks.iter().all(|c| !c.affects.is_empty()), "every check says what it breaks");
+        assert_eq!(checks.len(), 28, "every part the recovery reads is checked once");
         let detail = |name: &str| checks.iter().find(|c| c.name == name).map(|c| c.detail.clone());
         assert_eq!(detail("Panel backlight").as_deref(), Some("max 4094, at 1626"));
         assert_eq!(detail("Panel").as_deref(), Some("qcom,mdss_dsi_panel_AA594_P_7_A0020_dsc_cmd"));

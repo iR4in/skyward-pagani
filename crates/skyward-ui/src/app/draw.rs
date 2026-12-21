@@ -814,7 +814,9 @@ mod tests {
     #[test]
     fn a_page_drawn_a_band_at_a_time_is_the_page_drawn_whole() {
         let (f, i) = (fonts(), info());
-        let state = State::default();
+        // The check-up page reads the phone once, as it opens; here it is
+        // read once for every band the page is drawn in.
+        let state = State { checks: Some(crate::checkup::now()), ..State::default() };
         // The About page lies over its field and is drawn whole.
         let screens = [
             Screen::Decrypt,

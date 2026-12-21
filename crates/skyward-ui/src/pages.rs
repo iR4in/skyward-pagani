@@ -778,7 +778,11 @@ pub fn self_check(cx: &Ctx) -> Frame {
     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
     let mut c = long_page(cx);
     let top = t.m.content_top;
-    let checks = crate::checkup::now();
+    let read = match &cx.state.checks {
+        Some(read) => read.clone(),
+        None => crate::checkup::now(),
+    };
+    let checks = read;
     // What each part holds up comes first, then what the check found.
     let said: Vec<String> = checks.iter().map(|k| format!("{} · {}", k.affects, k.detail)).collect();
     let rows: Vec<Row> = checks.iter().zip(&said).map(|(k, line)| Row::new(k.name).subtitle(line).trail(Trail::Check(k.ok))).collect();

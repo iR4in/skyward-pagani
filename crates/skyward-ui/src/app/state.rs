@@ -143,6 +143,9 @@ pub struct State {
     /// The device page's readings, as the runtime last read them; none
     /// until it has.
     pub diag: Option<Diag>,
+    /// The check-up page's answers, read once as the page opens, so that
+    /// what it shows does not change between the bands it is drawn in.
+    pub checks: Option<Vec<crate::checkup::Check>>,
     /// What the phone's boot control holds of the slots, as the runtime
     /// last read it for the slot or reboot page, or why it could not.
     pub boot_slots: Option<Result<BootSlots, String>>,
@@ -358,6 +361,7 @@ impl Default for State {
             log_sources: LogSources::default(),
             logs_to: 0,
             diag: None,
+            checks: None,
             boot_slots: None,
             next_slot: None,
             dual_boot: false,
