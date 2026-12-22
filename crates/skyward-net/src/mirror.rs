@@ -35,6 +35,10 @@ const WATCHING: Duration = Duration::from_secs(5);
 /// taken off the connection so that the browser is not left writing.
 const BODY_MAX: usize = 8192;
 
+/// How long the page's shell is waited on for something to say before the
+/// page is told it has nothing.
+const SHELL_WAIT: Duration = Duration::from_millis(1200);
+
 /// A button of the page, as the phone's own keys are named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
@@ -113,6 +117,7 @@ impl Server {
             waiting: AtomicUsize::new(0),
             heard: Mutex::new(None),
             waker: Mutex::new(waker),
+            term: Mutex::new(None),
         });
         {
             let (stop, shared) = (stop.clone(), shared.clone());
@@ -210,6 +215,9 @@ struct Shared {
     heard: Mutex<Option<Instant>>,
     /// The end of the wake channel the connections write to.
     waker: Mutex<UnixStream>,
+    /// The shell the page's terminal tab is on, started the first time it
+    /// is asked for and started again once it ends.
+    term: Mutex<Option<crate::shell::Session>>,
 }
 
 impl Shared {
@@ -288,9 +296,52 @@ fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
             }
             send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
         }
+        Route::ShellOpen => {
+            let mut term = lock(&shared.term);
+            match shell_on(&mut term) {
+                Ok(()) => send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b""),
+                Err(e) => send(&mut stream, "500 Internal Server Error", "text/plain; charset=utf-8", format!("{e:#}").as_bytes()),
+            }
+        }
+        Route::ShellWrite => {
+            let mut term = lock(&shared.term);
+            match shell_on(&mut term).and_then(|()| {
+                term.as_mut().context("no shell to write to")?.write(&body[..got])
+            }) {
+                Ok(()) => send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b""),
+                Err(e) => send(&mut stream, "500 Internal Server Error", "text/plain; charset=utf-8", format!("{e:#}").as_bytes()),
+            }
+        }
+        Route::ShellRead => {
+            let mut term = lock(&shared.term);
+            // A shell with nothing to say and no shell at all are told apart
+            // by the answer: the page starts another are only in the second.
+            let Some(shell) = term.as_mut() else {
+                return send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"");
+            };
+            let out = shell.read(SHELL_WAIT);
+            if shell.gone() {
+                *term = None;
+            }
+            send(&mut stream, "200 OK", "text/plain; charset=utf-8", &out)
+        }
+        Route::ShellClose => {
+            *lock(&shared.term) = None;
+            send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
+        }
         Route::Forbidden => send(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", b"the token is missing or wrong"),
         Route::Elsewhere => send(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"nothing here"),
     }
+}
+
+/// Have the page's shell running: started where there is none, and started
+/// again where the one there has ended.
+fn shell_on(term: &mut Option<crate::shell::Session>) -> Result<()> {
+    if term.as_mut().is_some_and(|shell| !shell.gone()) {
+        return Ok(());
+    }
+    *term = Some(crate::shell::Session::start()?);
+    Ok(())
 }
 
 /// The next picture handed out: one drawn after the browser asked, or the
@@ -362,6 +413,14 @@ enum Route {
     Act(Input),
     /// Text typed on the browser's keyboard, in the request's body.
     Type,
+    /// Have the page's shell started, or kept on if it already runs.
+    ShellOpen,
+    /// A command for the page's shell, in the request's body.
+    ShellWrite,
+    /// What the page's shell wrote since the last time it was asked.
+    ShellRead,
+    /// Have the page's shell ended.
+    ShellClose,
     /// A request without the token, or with another.
     Forbidden,
     /// Nothing this server answers.
@@ -381,6 +440,10 @@ fn route(method: &str, target: &str, token: &str) -> Route {
         ("POST", "/touch") => touch_of(query).map_or(Route::Elsewhere, Route::Act),
         ("POST", "/key") => key_of(query).map_or(Route::Elsewhere, Route::Act),
         ("POST", "/type") => Route::Type,
+        ("POST", "/sh/open") => Route::ShellOpen,
+        ("POST", "/sh/write") => Route::ShellWrite,
+        ("GET", "/sh/read") => Route::ShellRead,
+        ("POST", "/sh/close") => Route::ShellClose,
         _ => Route::Elsewhere,
     }
 }
@@ -443,55 +506,75 @@ const PAGE: &str = r#"<!doctype html>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:16px;display:flex;align-items:flex-start;justify-content:center;
+body{margin:0;height:100vh;padding:16px;display:flex;align-items:stretch;justify-content:center;gap:18px;
  background:radial-gradient(115% 85% at 50% 0,#16191e 0,#08090b 72%);color:#e7e9ee;
  font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-/* The picture is centred on the page; the keys hang off its right side. */
-#stage{position:relative;flex:none}
-#side{position:absolute;top:90px;left:100%;margin-left:18px;display:flex;flex-direction:column;gap:9px;width:212px}
-#side button,#side input{width:100%}
-#screen{max-height:calc(100vh - 32px);max-width:100%;width:auto;display:block;border-radius:20px;background:#000;
+/* The picture is the screen itself, one pixel of it for one pixel of the
+   screen, so a point on the picture is a point on the screen. */
+#screen{flex:none;height:100%;max-width:100%;width:auto;object-fit:contain;display:block;border-radius:20px;background:#000;
  box-shadow:0 0 0 1px #2b2f36,0 20px 55px -14px #000;touch-action:none;user-select:none;cursor:crosshair;-webkit-user-drag:none;
  transition:opacity .25s,filter .25s}
-#keys{display:flex;flex-direction:column;gap:8px}
+/* The terminal and the keys share one panel, as tall as the picture. */
+#panel{flex:none;width:520px;display:flex;flex-direction:column;background:#0d1013;border:1px solid #23272e;border-radius:16px;
+ overflow:hidden;box-shadow:0 20px 55px -22px #000}
+#bar{display:flex;align-items:center;padding:9px 13px;background:#14181d;border-bottom:1px solid #23272e;
+ font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#8b93a1}
+#bar b{font-weight:600;color:#c9d1dc}
+#state{margin-left:auto;color:#4fd67a}
+#state.bad{color:#ff9090}
+#out{margin:0;padding:13px 14px;flex:1;min-height:0;overflow:auto;
+ font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b8c0cd;white-space:pre-wrap;word-break:break-all}
+input{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
+ min-width:0;outline:none;transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:#6c7482}
+input:focus{border-color:#4c8dff;box-shadow:0 0 0 3px #4c8dff26}
+#cmd{display:flex;gap:8px;padding:10px;border-top:1px solid #23272e;background:#14181d}
+#line{flex:1;font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
 button{font:inherit;color:#e7e9ee;background:#1b1f25;border:1px solid #2d323b;border-radius:11px;
  padding:9px 15px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s}
 button:hover{background:#242a32;border-color:#3c434e}
 button:active{transform:translateY(1px)}
-#type{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
- min-width:0;outline:none;transition:border-color .15s,box-shadow .15s}
-#type::placeholder{color:#6c7482}
-#type:focus{border-color:#4c8dff;box-shadow:0 0 0 3px #4c8dff26}
-#status{min-height:17px;font-size:12px;color:#7d8695}
-#status.bad{color:#ff9090}
+#keys{display:flex;flex-direction:column;gap:9px;padding:0 10px 10px}
+#keys button{width:100%}
 body.gone #screen{opacity:.16;filter:grayscale(1)}
-body.gone #keys,body.gone #type{opacity:.4;pointer-events:none}
-/* A narrow window puts the keys back under the picture, in a row. */
-@media (max-width:760px){
- body{flex-direction:column;align-items:center}
- #side{position:static;margin:12px 0 0;width:auto;max-width:100%}
- #keys{flex-direction:row;flex-wrap:wrap;justify-content:center}
+body.gone #panel{opacity:.45;pointer-events:none}
+/* A narrow window puts the panel under the picture. */
+@media (max-width:900px){
+ body{flex-direction:column;align-items:center;height:auto}
+ #screen{height:auto;max-height:70vh}
+ #panel{width:min(520px,100%);height:70vh}
 }
 </style>
-<div id="stage">
 <img id="screen" alt="" width="1216" height="2640">
-<div id="side">
+<div id="panel">
+<div id="bar"><b>root@skyward</b><span id="state">已连接</span></div>
+<pre id="out"></pre>
+<div id="cmd">
+<input id="line" placeholder="command&hellip;" autocomplete="off" spellcheck="false">
+<button id="send">&#21457;&#36865;</button>
+</div>
 <div id="keys">
 <button id="back">&#9664; Back</button>
 <button id="power">&#9211; Power</button>
 <button id="voldown">Vol &#8722;</button>
 <button id="volup">Vol +</button>
-</div>
 <input id="type" placeholder="type here &mdash; Enter sends, Backspace deletes" autocomplete="off" spellcheck="false">
-<div id="status">waiting for the phone</div>
 </div>
 </div>
 <script>
 const k = new URLSearchParams(location.search).get('k');
 const f = document.getElementById('screen');
-const s = document.getElementById('status');
+const st = document.getElementById('state');
 const t = document.getElementById('type');
+const line = document.getElementById('line');
+const out = document.getElementById('out');
 let misses = 0;
+function gone(why) {
+  document.body.classList.add('gone'); st.className = 'bad'; st.textContent = why;
+}
+function back() {
+  document.body.classList.remove('gone'); st.className = ''; st.textContent = '\u5df2\u8fde\u63a5';
+}
 // One picture is asked for after the one before it has come, so the phone
 // is only ever drawing for a browser that is looking at it.
 // A picture is waited for two seconds at most: a phone that left the
@@ -506,17 +589,13 @@ async function look() {
     const answer = await fetch('/frame.png?k=' + k + '&t=' + Date.now(), {signal: ctl.signal, cache: 'no-store'});
     if (!answer.ok) throw new Error(answer.status);
     const url = URL.createObjectURL(await answer.blob());
-    const before = f.src;
+    const had = f.src;
     f.src = url;
-    if (before.startsWith('blob:')) URL.revokeObjectURL(before);
-    misses = 0;
-    document.body.classList.remove('gone'); s.className = ''; s.textContent = '';
+    if (had.startsWith('blob:')) URL.revokeObjectURL(had);
+    misses = 0; back();
     setTimeout(look, 20);
   } catch (e) {
-    if (++misses === 2) {
-      document.body.classList.add('gone'); s.className = 'bad';
-      s.textContent = 'the phone left the recovery \u2014 go back in and open this page again';
-    }
+    if (++misses === 2) gone('the phone left the recovery \u2014 go back in and open this page again');
     setTimeout(look, 400);
   } finally {
     clearTimeout(timer);
@@ -549,7 +628,53 @@ t.addEventListener('keydown', e => {
   else if (e.key === 'Backspace' && t.value === '') { e.preventDefault(); type('\b'); }
 });
 t.addEventListener('input', () => { const v = t.value; t.value = ''; if (v) type(v); });
-document.addEventListener('keydown', e => { if (e.target !== t && !e.metaKey && !e.ctrlKey) t.focus(); });
+document.addEventListener('keydown', e => { if (e.target !== t && e.target !== line && !e.metaKey && !e.ctrlKey) t.focus(); });
+// The terminal: the shell is started when the page opens, what it writes is
+// asked for again and again, and each command goes in as it is sent.
+// 204 is the answer for there being no shell at all: one is started again.
+const LINES = 600;
+let pending = '';
+async function shell(path, body) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const answer = await fetch(path + '?k=' + k, {method: body === undefined ? 'GET' : 'POST', body, signal: ctl.signal, cache: 'no-store'});
+    if (answer.status === 204) return null;
+    if (!answer.ok) throw new Error(answer.status);
+    return await answer.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function show(text) {
+  pending += text;
+  // The shell is run on a terminal but not drawn on one: what is left of a
+  // terminal's own marks is thrown away, and a carriage return is a line end.
+  pending = pending.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '');
+  const all = (out.textContent + pending).split('\n');
+  out.textContent = all.length > LINES ? all.slice(-LINES).join('\n') : all.join('\n');
+  pending = '';
+  out.scrollTop = out.scrollHeight;
+}
+async function read() {
+  try {
+    const answer = await shell('/sh/read');
+    if (answer === null) { await shell('/sh/open', ''); }
+    else if (answer) show(answer);
+    setTimeout(read, answer ? 60 : 250);
+  } catch (e) {
+    setTimeout(read, 1000);
+  }
+}
+async function send() {
+  const text = line.value;
+  line.value = '';
+  if (!text) return;
+  try { await shell('/sh/write', text + '\n'); } catch (e) {}
+}
+line.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+document.getElementById('send').onclick = send;
+read();
 look();
 </script>
 "#;
@@ -598,6 +723,12 @@ mod tests {
         assert_eq!(route("POST", "/type?k=abcd1234", t), Route::Type, "typing comes back in the body");
         assert_eq!(route("GET", "/type?k=abcd1234", t), Route::Elsewhere, "typing arrives as a POST");
         assert_eq!(route("POST", "/type", t), Route::Forbidden);
+        assert_eq!(route("POST", "/sh/open?k=abcd1234", t), Route::ShellOpen);
+        assert_eq!(route("POST", "/sh/write?k=abcd1234", t), Route::ShellWrite, "the command comes in the body");
+        assert_eq!(route("GET", "/sh/read?k=abcd1234", t), Route::ShellRead);
+        assert_eq!(route("POST", "/sh/close?k=abcd1234", t), Route::ShellClose);
+        assert_eq!(route("GET", "/sh/open?k=abcd1234", t), Route::Elsewhere, "the shell is started as a POST");
+        assert_eq!(route("POST", "/sh?k=abcd1234", t), Route::Elsewhere);
         assert_eq!(route("GET", "/other?k=abcd1234", t), Route::Elsewhere);
         assert_eq!(route("GET", "/touch?k=abcd1234&a=down&x=1&y=2", t), Route::Elsewhere, "a click arrives as a POST");
     }
