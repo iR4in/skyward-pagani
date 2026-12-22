@@ -6,6 +6,30 @@ A fork of [kirklin/skyward](https://github.com/kirklin/skyward) 0.6.1 that build
 Skyward recovery for one phone: the **OnePlus 13T** (PKX110, codename `pagani`, platform
 `sun`, Snapdragon 8 Elite) on ColorOS 16 / Android 16 (SDK 36).
 
+## Already run on this phone
+
+The image has been flashed to both slots and booted on the phone. Seen working there:
+
+- **All 37 self-checks green**: panel and backlight, display card, touchscreen, vibration,
+  battery, thermals, input events, GPU (`kgsl-3d0`), dma-heap, ADSP, RTC, WLAN module and
+  interface, kernel modules, USB adb and file transfer, UDC, internal storage, partitions,
+  the `persist` / `metadata` / `firmware` / `system` mounts, device-mapper, loop,
+  filesystem tools, binder, the NFC secure element, SELinux, the saved lock, the root
+  modules folder, three tools
+- **FTP file server**: `curl.exe ftp://<phone address>:2121/` lists internal storage, and
+  uploads and downloads
+- **Screen mirror and terminal in the browser**: pages are seen and clicked, keys type;
+  the terminal beside them is a real `/system/bin/sh`, and its log exports in one click
+- **The phone's parts**: display and brightness, touchscreen, vibration, WLAN, USB adb and
+  file transfer
+- **What `/metadata/skyward` holds**: `unlock`, `settings.json` and `networks.json` were
+  written, each `-rw------- root root`
+
+Not yet tried on the phone (the code is read and tested, but not run there): backup and
+restore, dual boot (there is no second system package at hand), disabling/removing/installing
+a module on the modules page, and the built-in browser (it needs `msm_kgsl` loaded and, on
+first use, a download; here `/sdcard/Download/Skyward/runtime.xz` is already cached).
+
 ## The phone
 
 | | |
@@ -48,9 +72,9 @@ came from are in [PORTING.md](PORTING.md) (Chinese).
 | Keys and calibration | `persist` mounted at `/mnt/vendor/persist` |
 | Thermals | `/vendor/bin/init.kernel.post_boot.sh` |
 | Stock recovery | `phoenix_recovery` cut from the stock `init.rc` at pack time |
-| Backup / wipe | `modemst1`, `modemst2`, `fsg`, `fsc`, `persist`; the data backup leaves the secure world's folders out |
-| Graphics | `msm_kgsl`, loaded at start from `/vendor_dlkm/lib/modules`; the browser's zink needs its `/dev/kgsl-3d0` |
+| Graphics | `msm_kgsl`, loaded at start from `/vendor_dlkm/lib/modules`; the browser's zink needs the `/dev/kgsl-3d0` it makes |
 | Display | `low_power = false`: the panel stays out of LP2, so the screen no longer flashes when it sleeps |
+| Backup / wipe | `modemst1`, `modemst2`, `fsg`, `fsc`, `persist`; the data backup leaves the secure world's folders out |
 
 ## Features
 
@@ -73,9 +97,31 @@ Added by this fork:
 | Built-in browser | WPE WebKit runtime, fetched on first use (≈41 MB xz) into a chroot jail |
 | Settings backup | Save the settings to internal storage and read them back |
 | Screen mirror | Open `http://<address>:<port>/?k=<token>` on the computer: see the pages and click them |
-| Device info | CPU load and frequencies, memory, battery, thermals, storage, boot details |
-| Self-check | Last row of the Advanced page: 37 parts read one by one — device nodes, partitions, tools — each saying what breaks when it does not answer; nothing is changed |
 | Terminal in the browser | The embedded terminal (xterm.js) beside the mirror: a real `/system/bin/sh` on a PTY, full-screen programs work, the log exports in one click |
+| Self-check | Last row of the Advanced page: 37 parts read one by one — device nodes, partitions, tools — each saying what breaks when it does not answer; nothing is changed |
+| Device info | CPU load and frequencies, memory, battery, thermals, storage, boot details |
+
+## Data and safety
+
+- **A backup's integrity**: one backup is a folder `/sdcard/Skyward/backups/<timestamp>/`
+  holding `backup.toml` (written last, so a folder with one is a whole backup) and its
+  archive parts `*.tar.000…`, with a sha256 for each item. **Before restoring, every part
+  chosen is checked whole** — a backup that does not check is not written anywhere — and the
+  phone, the charge, any unfinished A/B update, the partition sizes and the Android version
+  are checked first. The archives carry uid/gid/mode and the SELinux label, and a data
+  backup leaves the backups folder itself out.
+- **adb is a root shell that asks nothing**: anyone holding the phone and a cable can reach
+  its storage while it is in recovery. **adb debugging** in Settings turns it off and it
+  stays off across restarts; `adb sideload`, file transfer and fastboot work either way.
+- **FTP is anonymous and writable**: once data is open and WLAN has an address it listens
+  on 2121, **with no switch to turn it off**. Anyone on the same network can read, write
+  and delete files in internal storage — backups included. Do not leave the phone sitting in
+  recovery on a public network; drop the WLAN and nobody can reach it.
+- **Screen mirror** uses a one-run token `?k=<16 hex digits>`, made anew each start; behind
+  that token are the pages, the clicking, the typing and a root shell, so keep the link to
+  yourself.
+- **The kept screen lock is in the clear**, in `/metadata/skyward/unlock` (file 0600, folder
+  0700); the decrypt page's switch turns the keeping off, and the settings page deletes it.
 
 ## Flashing
 
@@ -95,11 +141,6 @@ fastboot reboot recovery
 To go back to OPPO's recovery, `zstd -d stock/pagani/recovery.img.zst -o stock.img`
 (check it against `recovery.img.sha256`) and flash `stock.img` to both slots.
 
-adb in Skyward is a root shell that asks nothing of the phone: anyone holding the phone
-and a cable can reach its storage while it is in recovery. **adb debugging** in Settings
-turns it off and it stays off across restarts; `adb sideload`, file transfer and fastboot
-work either way.
-
 ## Building
 
 `.github/workflows/build.yml` builds this one device on every push: clippy and tests on
@@ -110,16 +151,25 @@ image unpacked and hash-checked, `skyward-pack recovery --stock stock/pagani/rec
 release. Building by hand needs the Android NDK (r29) and `cargo-ndk`; there is no stock
 image to download.
 
-## Not yet tried on the phone
+## Not done
 
-The image is built, checked by CI and compared byte for byte against the stock recovery,
-but it has not been run on the phone. [PORTING.md](PORTING.md) lists every reading behind
-the configuration and what still has to be seen on the device.
+- **ColorOS system updates**: not carried over (`devices/pagani.toml` has no `[update]`), and
+  upstream 0.6.1 has none either — the Updates page therefore offers no ColorOS update.
+- **The virtual SD card** needs the phone to actually have a `rannki` partition (made by the
+  multi-system toolbox). Without it those rows do not appear and only a line goes to kmsg —
+  by design, not a fault.
+- **Dual boot** needs a package of its own: a zip with `system.toml`, `boot.img`, `rootfs.img`
+  and optionally `init_boot.img`. A full ColorOS package cannot be installed as a second
+  system.
+- **No Chinese input method** (the terminal and the browser both have an English keyboard),
+  and **the WLAN warm-up** takes about 20 seconds — not sped up.
 
 ## Credits and license
 
 Skyward is [kirklin/skyward](https://github.com/kirklin/skyward). The features this fork
 took over came from [congree-ci/skyward-sun](https://github.com/congree-ci/skyward-sun);
 the screen mirror, the device page and the settings backup follow the ideas of AERA
-Recovery's `AERA-Plugins` (mirror, sysinfo, settings-backup). GNU Affero General Public
-License 3.0 — see [LICENSE](LICENSE).
+Recovery's `AERA-Plugins` (mirror, sysinfo, settings-backup); the terminal in the browser
+embeds [xterm.js](https://xtermjs.org/) (MIT, licence in
+`crates/skyward-net/assets/LICENSE-xterm.txt`). GNU Affero General Public License 3.0 —
+see [LICENSE](LICENSE).
