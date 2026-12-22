@@ -127,6 +127,16 @@ impl Session {
         out
     }
 
+    /// Have the shell told the screen it is writing on was reshaped, so
+    /// that what it prints for a wider screen fits the one looking at it.
+    pub fn resize(&mut self, rows: u16, cols: u16) -> Result<()> {
+        let size = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+        if unsafe { libc::ioctl(self.master.as_raw_fd(), libc::TIOCSWINSZ as _, &size) } < 0 {
+            return Err(io::Error::last_os_error()).context("reshape the page's terminal");
+        }
+        Ok(())
+    }
+
     /// Whether the shell has ended, and it is time for another.
     pub fn gone(&mut self) -> bool {
         if self.gone {

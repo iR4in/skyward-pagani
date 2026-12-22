@@ -19,7 +19,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -278,7 +278,7 @@ fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
         }
     }
     match route(&method, &target, &shared.token) {
-        Route::Page => send(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE.as_bytes()),
+        Route::Page => send(&mut stream, "200 OK", "text/html; charset=utf-8", page().as_bytes()),
         Route::Frame => match wait_for_frame(shared) {
             Some(png) => send(&mut stream, "200 OK", "image/png", &png),
             None => send(&mut stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"the pages have not drawn one yet"),
@@ -328,6 +328,17 @@ fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
         Route::ShellClose => {
             *lock(&shared.term) = None;
             send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"")
+        }
+        Route::ShellResize { rows, cols } => {
+            let mut term = lock(&shared.term);
+            let done = match term.as_mut() {
+                Some(shell) => shell.resize(rows.max(1), cols.max(1)),
+                None => Ok(()),
+            };
+            match done {
+                Ok(()) => send(&mut stream, "204 No Content", "text/plain; charset=utf-8", b""),
+                Err(e) => send(&mut stream, "500 Internal Server Error", "text/plain; charset=utf-8", format!("{e:#}").as_bytes()),
+            }
         }
         Route::Forbidden => send(&mut stream, "403 Forbidden", "text/plain; charset=utf-8", b"the token is missing or wrong"),
         Route::Elsewhere => send(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"nothing here"),
@@ -421,6 +432,8 @@ enum Route {
     ShellRead,
     /// Have the page's shell ended.
     ShellClose,
+    /// Have the page's terminal reshaped to the browser's own size.
+    ShellResize { rows: u16, cols: u16 },
     /// A request without the token, or with another.
     Forbidden,
     /// Nothing this server answers.
@@ -444,6 +457,13 @@ fn route(method: &str, target: &str, token: &str) -> Route {
         ("POST", "/sh/write") => Route::ShellWrite,
         ("GET", "/sh/read") => Route::ShellRead,
         ("POST", "/sh/close") => Route::ShellClose,
+        ("POST", "/sh/resize") => match (
+            value_of(query, "r").and_then(|v| v.parse().ok()),
+            value_of(query, "c").and_then(|v| v.parse().ok()),
+        ) {
+            (Some(rows), Some(cols)) => Route::ShellResize { rows, cols },
+            _ => Route::Elsewhere,
+        },
         _ => Route::Elsewhere,
     }
 }
@@ -491,15 +511,26 @@ fn send(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) -> Result
     Ok(())
 }
 
+/// xterm.js, a terminal to write the shell's answers into so that colours,
+/// the cursor and the full-screen programs look in the browser as they look
+/// on the phone: MIT, the npm package's own files, kept here so that the
+/// page needs nothing off the network.
+const XTERM_JS: &str = include_str!("../assets/xterm.min.js");
+const XTERM_CSS: &str = include_str!("../assets/xterm.css");
+const XTERM_FIT_JS: &str = include_str!("../assets/xterm-addon-fit.min.js");
+
 /// The page a browser shows: the picture, asked for again and again while
 /// it is looked at, and the clicks, buttons and typing sent back. The
 /// picture is the screen itself, one pixel of it for one pixel of the
 /// screen, so a point on the picture is a point on the screen.
 ///
-/// Three misses in a row read as the pages having gone — the recovery was
+/// Beside it hangs the panel: a terminal on the phone's own shell, and the
+/// keys of the phone under it.
+///
+/// Two misses in a row read as the pages having gone — the recovery was
 /// left — so the picture dims, the controls go dead and the page says so,
 /// rather than keeping the last picture up as though it were live.
-const PAGE: &str = r#"<!doctype html>
+const PAGE_HEAD: &str = r#"<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skyward</title>
@@ -523,8 +554,8 @@ body{margin:0;height:100vh;padding:16px;display:flex;align-items:stretch;justify
 #bar button{margin-left:auto;font:11.5px system-ui;padding:4px 11px;border-radius:8px}
 #state{margin-left:10px;color:#4fd67a}
 #state.bad{color:#ff9090}
-#out{margin:0;padding:13px 14px;flex:1;min-height:0;overflow:auto;
- font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b8c0cd;white-space:pre-wrap;word-break:break-all}
+#term{flex:1;min-height:0;padding:6px 4px 6px 8px;background:#0d1013;overflow:hidden}
+#term .xterm{height:100%}
 input{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
  min-width:0;outline:none;transition:border-color .15s,box-shadow .15s}
 input::placeholder{color:#6c7482}
@@ -546,10 +577,12 @@ body.gone #panel{opacity:.45;pointer-events:none}
  #panel{width:min(520px,100%);height:70vh}
 }
 </style>
-<img id="screen" alt="" width="1216" height="2640">
+"#;
+
+const PAGE_MARKUP: &str = r#"<img id="screen" alt="" width="1216" height="2640">
 <div id="panel">
-<div id="bar"><b>root@skyward</b><button id="save">&#23548;&#20986;</button><span id="state">已连接</span></div>
-<pre id="out"></pre>
+<div id="bar"><b>root@skyward</b><button id="save">&#23548;&#20986;</button><span id="state">&#24050;&#36830;&#25509;</span></div>
+<div id="term"></div>
 <div id="cmd">
 <input id="line" placeholder="command&hellip;" autocomplete="off" spellcheck="false">
 <button id="send">&#21457;&#36865;</button>
@@ -562,13 +595,14 @@ body.gone #panel{opacity:.45;pointer-events:none}
 <input id="type" placeholder="type here &mdash; Enter sends, Backspace deletes" autocomplete="off" spellcheck="false">
 </div>
 </div>
-<script>
+"#;
+
+const PAGE_SCRIPT: &str = r#"<script>
 const k = new URLSearchParams(location.search).get('k');
 const f = document.getElementById('screen');
 const st = document.getElementById('state');
 const t = document.getElementById('type');
 const line = document.getElementById('line');
-const out = document.getElementById('out');
 let misses = 0;
 function gone(why) {
   document.body.classList.add('gone'); st.className = 'bad'; st.textContent = why;
@@ -629,11 +663,23 @@ t.addEventListener('keydown', e => {
   else if (e.key === 'Backspace' && t.value === '') { e.preventDefault(); type('\b'); }
 });
 t.addEventListener('input', () => { const v = t.value; t.value = ''; if (v) type(v); });
-document.addEventListener('keydown', e => { if (e.target !== t && e.target !== line && !e.metaKey && !e.ctrlKey) t.focus(); });
-// The terminal: the shell is started when the page opens, what it writes is
-// asked for again and again, and each command goes in as it is sent.
-// 204 is the answer for there being no shell at all: one is started again.
-let pending = '';
+document.addEventListener('keydown', e => { if (e.target !== t && e.target !== line && !e.metaKey && !e.ctrlKey) term.focus(); });
+// The terminal: xterm.js draws what the shell writes, so colours, the
+// cursor and the full-screen programs are the ones the phone's own
+// terminal draws. Every key goes in as it is pressed, and what the shell
+// has written is asked for again and again.
+const term = new Terminal({
+  fontSize: 12.5,
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  cursorBlink: true,
+  scrollback: 5000,
+  theme: {background: '#0d1013', foreground: '#b8c0cd', cursor: '#4c8dff', selectionBackground: '#2b3750'},
+});
+term.open(document.getElementById('term'));
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+// Everything the terminal has been given, kept as it came for the export.
+let raw = '';
 async function shell(path, body) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 4000);
@@ -646,21 +692,24 @@ async function shell(path, body) {
     clearTimeout(timer);
   }
 }
-function show(text) {
-  pending += text;
-  // The shell is run on a terminal but not drawn on one: what is left of a
-  // terminal's own marks is thrown away, and a carriage return is a line end.
-  pending = pending.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '');
-  out.textContent += pending;
-  pending = '';
-  out.scrollTop = out.scrollHeight;
+// The terminal is told how wide it is drawn: what the shell prints for
+// that width is what fits.
+function reshape() {
+  if (!term.element.clientHeight) return;
+  fit.fit();
+  fetch('/sh/resize?k=' + k + '&r=' + term.rows + '&c=' + term.cols, {method: 'POST'}).catch(() => {});
 }
+new ResizeObserver(reshape).observe(document.getElementById('term'));
+term.onData(d => {
+  raw += d;
+  fetch('/sh/write?k=' + k, {method: 'POST', body: d}).catch(() => {});
+});
 async function read() {
   try {
     const answer = await shell('/sh/read');
-    if (answer === null) { await shell('/sh/open', ''); }
-    else if (answer) show(answer);
-    setTimeout(read, answer ? 60 : 250);
+    if (answer === null) { await shell('/sh/open', ''); reshape(); }
+    else if (answer) { raw += answer; term.write(answer); }
+    setTimeout(read, answer ? 20 : 200);
   } catch (e) {
     setTimeout(read, 1000);
   }
@@ -671,11 +720,15 @@ async function send() {
   if (!text) return;
   try { await shell('/sh/write', text + '\n'); } catch (e) {}
 }
-// Everything the terminal has been told goes out as one file of its own.
+line.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+document.getElementById('send').onclick = send;
+// Everything the terminal has been told goes out as one file of its own,
+// with what is left of the terminal's own marks taken out of it.
 document.getElementById('save').onclick = () => {
   const p = n => String(n).padStart(2, '0');
   const d = new Date();
-  const blob = new Blob([out.textContent], {type: 'text/plain;charset=utf-8'});
+  const text = raw.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\u001b[]()[\w;]*[\u0007\u001b\\]?/g, '');
+  const blob = new Blob([text], {type: 'text/plain;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'skyward-shell-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
@@ -683,12 +736,21 @@ document.getElementById('save').onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-line.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
-document.getElementById('send').onclick = send;
+term.focus();
 read();
 look();
-</script>
-"#;
+</script>"#;
+
+/// The page, put together once: xterm.js and its styles go in beside the
+/// page's own, so that the page asks nothing of the network.
+fn page() -> &'static str {
+    static PAGE: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "{PAGE_HEAD}<style>{XTERM_CSS}</style>{PAGE_MARKUP}<script>{XTERM_JS}</script><script>{XTERM_FIT_JS}</script>{PAGE_SCRIPT}"
+        )
+    });
+    &PAGE
+}
 
 #[cfg(test)]
 mod tests {
@@ -738,6 +800,9 @@ mod tests {
         assert_eq!(route("POST", "/sh/write?k=abcd1234", t), Route::ShellWrite, "the command comes in the body");
         assert_eq!(route("GET", "/sh/read?k=abcd1234", t), Route::ShellRead);
         assert_eq!(route("POST", "/sh/close?k=abcd1234", t), Route::ShellClose);
+        assert_eq!(route("POST", "/sh/resize?k=abcd1234&r=34&c=66", t), Route::ShellResize { rows: 34, cols: 66 });
+        assert_eq!(route("POST", "/sh/resize?k=abcd1234&r=34", t), Route::Elsewhere, "a reshape names both sides");
+        assert_eq!(route("GET", "/sh/resize?k=abcd1234&r=34&c=66", t), Route::Elsewhere);
         assert_eq!(route("GET", "/sh/open?k=abcd1234", t), Route::Elsewhere, "the shell is started as a POST");
         assert_eq!(route("POST", "/sh?k=abcd1234", t), Route::Elsewhere);
         assert_eq!(route("GET", "/other?k=abcd1234", t), Route::Elsewhere);
