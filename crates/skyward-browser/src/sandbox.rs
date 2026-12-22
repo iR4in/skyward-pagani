@@ -339,16 +339,21 @@ fn prepare_jail_stubs(rootfs: &Path, work_dir: &Path, dns_servers: &[Ipv4Addr]) 
     fs::create_dir_all(&stubs_dri).with_context(|| format!("create stub {}", stubs_dri.display()))?;
     fs::set_permissions(&stubs_dri, fs::Permissions::from_mode(0o755))
         .with_context(|| format!("chmod stub {}", stubs_dri.display()))?;
-    for dev_stub in [
-        "dev/null",
-        "dev/urandom",
-        "dev/zero",
-        "dev/kgsl-3d0",
-        "dev/ion",
-        "dev/dri/renderD128",
-        "dev/dri/card0",
-    ] {
+    for dev_stub in ["dev/null", "dev/urandom", "dev/zero"] {
         let p = rootfs.join(dev_stub);
+        if !p.exists() {
+            File::create(&p).with_context(|| format!("create stub {}", p.display()))?;
+        }
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o644))?;
+    }
+    // A graphics node is only given a place to be bound onto where the phone
+    // has one to bind: a made-up node the driver can open but not talk to is
+    // worse than no node at all, since the driver stops looking for another.
+    for gpu_stub in ["dev/kgsl-3d0", "dev/ion", "dev/dri/renderD128", "dev/dri/card0"] {
+        if !Path::new(&format!("/{gpu_stub}")).exists() {
+            continue;
+        }
+        let p = rootfs.join(gpu_stub);
         if !p.exists() {
             File::create(&p).with_context(|| format!("create stub {}", p.display()))?;
         }
