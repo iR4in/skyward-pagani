@@ -49,6 +49,8 @@ came from are in [PORTING.md](PORTING.md) (Chinese).
 | Thermals | `/vendor/bin/init.kernel.post_boot.sh` |
 | Stock recovery | `phoenix_recovery` cut from the stock `init.rc` at pack time |
 | Backup / wipe | `modemst1`, `modemst2`, `fsg`, `fsc`, `persist`; the data backup leaves the secure world's folders out |
+| Graphics | `msm_kgsl`, loaded at start from `/vendor_dlkm/lib/modules`; the browser's zink needs its `/dev/kgsl-3d0` |
+| Display | `low_power = false`: the panel stays out of LP2, so the screen no longer flashes when it sleeps |
 
 ## Features
 
@@ -72,6 +74,8 @@ Added by this fork:
 | Settings backup | Save the settings to internal storage and read them back |
 | Screen mirror | Open `http://<address>:<port>/?k=<token>` on the computer: see the pages and click them |
 | Device info | CPU load and frequencies, memory, battery, thermals, storage, boot details |
+| Self-check | Last row of the Advanced page: 37 parts read one by one — device nodes, partitions, tools — each saying what breaks when it does not answer; nothing is changed |
+| Terminal in the browser | The embedded terminal (xterm.js) beside the mirror: a real `/system/bin/sh` on a PTY, full-screen programs work, the log exports in one click |
 
 ## Flashing
 

@@ -45,6 +45,8 @@ CI 在打包前解压它并校验这个哈希。跟原厂镜像相比，打出�
 | 温控 | `/vendor/bin/init.kernel.post_boot.sh` |
 | 原厂 recovery | 打包时把 `phoenix_recovery` 从原厂 `init.rc` 里删掉 |
 | 备份 / 清除 | `modemst1`、`modemst2`、`fsg`、`fsc`、`persist`；data 备份跳过安全世界的目录 |
+| GPU | `msm_kgsl` 开机从 `/vendor_dlkm/lib/modules` 加载；浏览器（zink）要它的 `/dev/kgsl-3d0` |
+| 显示 | `low_power = false`：面板不进 LP2，息屏不闪 |
 
 ## 功能
 
@@ -67,6 +69,8 @@ CI 在打包前解压它并校验这个哈希。跟原厂镜像相比，打出�
 | 设置备份 | 把设置存到内部存储，并读回来 |
 | 屏幕镜像 | 电脑浏览器打开 `http://<地址>:<端口>/?k=<令牌>`：能看页面、也能点 |
 | 设备信息 | CPU 占用与频率、内存、电池、温度、存储、开机信息 |
+| 自检页 | 高级页最后一行：37 项逐项读设备节点、分区与工具，每行写清「坏了影响什么」，只读不改 |
+| 网页终端 | 屏幕镜像页右侧的内嵌终端（xterm.js），真 `/system/bin/sh` + PTY，全屏程序可用，日志可一键导出 |
 
 ## 刷入
 

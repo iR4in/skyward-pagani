@@ -11,7 +11,7 @@ use skyward_net::saved::SavedNetworks;
 use skyward_ui::settings::{Kept, Settings};
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 const METADATA: &str = "/metadata";
@@ -161,6 +161,9 @@ fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
 fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     let writing = format!("{file}.new");
     fs::create_dir_all(FOLDER).with_context(|| format!("make {FOLDER}"))?;
+    // What the folder holds is root's alone: the lock and the networks'
+    // passwords are in it, so nothing else lists it either.
+    fs::set_permissions(FOLDER, fs::Permissions::from_mode(0o700)).with_context(|| format!("close {FOLDER}"))?;
     let mut made = match mode {
         None => File::create(&writing).with_context(|| format!("make {writing}"))?,
         Some(mode) => {
