@@ -48,7 +48,7 @@ struct ChildMounts {
     dl_src: Option<CString>,
     prof_src: Option<CString>,
     font_bind: Option<(&'static CStr, CString)>,
-    dev_binds: [(&'static CStr, CString); 6],
+    dev_binds: [(&'static CStr, CString); 8],
     /// Where the system DMA heap is mounted into the jail, when the kernel
     /// has one to mount.
     jail_dma_heap: Option<CString>,
@@ -92,6 +92,10 @@ impl ChildMounts {
                 (c"/dev/kgsl-3d0", cstr(&jail.join("dev/kgsl-3d0"))?),
                 (c"/dev/ion", cstr(&jail.join("dev/ion"))?),
                 (c"/dev/dma_heap", cstr(&jail.join("dev/dma_heap"))?),
+                // Where the kernel keeps its graphics on a render node rather
+                // than behind kgsl, the driver opens that one.
+                (c"/dev/dri/renderD128", cstr(&jail.join("dev/dri/renderD128"))?),
+                (c"/dev/dri/card0", cstr(&jail.join("dev/dri/card0"))?),
             ],
             jail_dma_heap,
             dma_heap_src,
@@ -112,7 +116,7 @@ impl BrowserSession {
         // comes up with no physical device says only that, and which of its
         // nodes was missing is the difference between a heap to bind and a
         // permission to grant.
-        for node in ["/dev/kgsl-3d0", "/dev/ion", DMA_HEAP] {
+        for node in ["/dev/kgsl-3d0", "/dev/ion", DMA_HEAP, "/dev/dri/renderD128", "/dev/dri/card0"] {
             let p = Path::new(node);
             let _ = skyward_sys::kmsg(&match fs::metadata(p) {
                 Ok(meta) => {
@@ -331,7 +335,19 @@ fn prepare_jail_stubs(rootfs: &Path, work_dir: &Path, dns_servers: &[Ipv4Addr]) 
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755))
             .with_context(|| format!("chmod stub {}", dir.display()))?;
     }
-    for dev_stub in ["dev/null", "dev/urandom", "dev/zero", "dev/kgsl-3d0", "dev/ion"] {
+    let stubs_dri = rootfs.join("dev/dri");
+    fs::create_dir_all(&stubs_dri).with_context(|| format!("create stub {}", stubs_dri.display()))?;
+    fs::set_permissions(&stubs_dri, fs::Permissions::from_mode(0o755))
+        .with_context(|| format!("chmod stub {}", stubs_dri.display()))?;
+    for dev_stub in [
+        "dev/null",
+        "dev/urandom",
+        "dev/zero",
+        "dev/kgsl-3d0",
+        "dev/ion",
+        "dev/dri/renderD128",
+        "dev/dri/card0",
+    ] {
         let p = rootfs.join(dev_stub);
         if !p.exists() {
             File::create(&p).with_context(|| format!("create stub {}", p.display()))?;
@@ -344,7 +360,7 @@ fn prepare_jail_stubs(rootfs: &Path, work_dir: &Path, dns_servers: &[Ipv4Addr]) 
     // left as the phone's rules give them to its own graphics users, the
     // worker's open is refused and the driver reports no device at all
     // rather than a denial.
-    for gpu_node in ["/dev/kgsl-3d0", "/dev/ion"] {
+    for gpu_node in ["/dev/kgsl-3d0", "/dev/ion", "/dev/dri/renderD128", "/dev/dri/card0"] {
         let p = Path::new(gpu_node);
         if let Ok(meta) = fs::metadata(p)
             && meta.file_type().is_char_device()

@@ -107,12 +107,14 @@ pub fn collect(root: &Path) -> Vec<Check> {
         Some(seconds) => format!("{seconds} s since epoch"),
         None => UNREAD.into(),
     });
-    for (name, path, affects) in [
-        ("Graphics: kgsl", "dev/kgsl-3d0", "画面合成和内置浏览器的图形加速"),
-        ("Graphics: dma-heap", "dev/dma_heap/system", "显示缓冲和内置浏览器的内存分配"),
-    ] {
-        add(name, affects, root.join(path).exists(), format!("/{path}"));
-    }
+    // A graphics node of either kind is what the browser's driver opens:
+    // kgsl where the kernel has it, the render node where it does not.
+    let gpu = ["dev/kgsl-3d0", "dev/dri/renderD128"].into_iter().find(|path| root.join(path).exists());
+    add("Graphics: GPU", "内置浏览器的图形加速（Zink 要有设备可开）", gpu.is_some(), match gpu {
+        Some(path) => format!("/{path}"),
+        None => "no /dev/kgsl-3d0 or /dev/dri/renderD128".into(),
+    });
+    add("Graphics: dma-heap", "显示缓冲和内置浏览器的内存分配", root.join("dev/dma_heap/system").exists(), "/dev/dma_heap/system".into());
     let inputs = fs::read_dir(root.join("dev/input"))
         .map(|dirs| dirs.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("event")).count())
         .unwrap_or(0);
