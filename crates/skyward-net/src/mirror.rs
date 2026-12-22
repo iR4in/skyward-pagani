@@ -520,7 +520,8 @@ body{margin:0;height:100vh;padding:16px;display:flex;align-items:stretch;justify
 #bar{display:flex;align-items:center;padding:9px 13px;background:#14181d;border-bottom:1px solid #23272e;
  font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#8b93a1}
 #bar b{font-weight:600;color:#c9d1dc}
-#state{margin-left:auto;color:#4fd67a}
+#bar button{margin-left:auto;font:11.5px system-ui;padding:4px 11px;border-radius:8px}
+#state{margin-left:10px;color:#4fd67a}
 #state.bad{color:#ff9090}
 #out{margin:0;padding:13px 14px;flex:1;min-height:0;overflow:auto;
  font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b8c0cd;white-space:pre-wrap;word-break:break-all}
@@ -547,7 +548,7 @@ body.gone #panel{opacity:.45;pointer-events:none}
 </style>
 <img id="screen" alt="" width="1216" height="2640">
 <div id="panel">
-<div id="bar"><b>root@skyward</b><span id="state">已连接</span></div>
+<div id="bar"><b>root@skyward</b><button id="save">&#23548;&#20986;</button><span id="state">已连接</span></div>
 <pre id="out"></pre>
 <div id="cmd">
 <input id="line" placeholder="command&hellip;" autocomplete="off" spellcheck="false">
@@ -632,7 +633,6 @@ document.addEventListener('keydown', e => { if (e.target !== t && e.target !== l
 // The terminal: the shell is started when the page opens, what it writes is
 // asked for again and again, and each command goes in as it is sent.
 // 204 is the answer for there being no shell at all: one is started again.
-const LINES = 600;
 let pending = '';
 async function shell(path, body) {
   const ctl = new AbortController();
@@ -651,8 +651,7 @@ function show(text) {
   // The shell is run on a terminal but not drawn on one: what is left of a
   // terminal's own marks is thrown away, and a carriage return is a line end.
   pending = pending.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '');
-  const all = (out.textContent + pending).split('\n');
-  out.textContent = all.length > LINES ? all.slice(-LINES).join('\n') : all.join('\n');
+  out.textContent += pending;
   pending = '';
   out.scrollTop = out.scrollHeight;
 }
@@ -672,6 +671,18 @@ async function send() {
   if (!text) return;
   try { await shell('/sh/write', text + '\n'); } catch (e) {}
 }
+// Everything the terminal has been told goes out as one file of its own.
+document.getElementById('save').onclick = () => {
+  const p = n => String(n).padStart(2, '0');
+  const d = new Date();
+  const blob = new Blob([out.textContent], {type: 'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'skyward-shell-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
+   '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 line.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
 document.getElementById('send').onclick = send;
 read();
