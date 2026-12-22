@@ -38,7 +38,10 @@ sources = ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"]
 # is NXP's SN100, and the secure element the user's secret is kept behind is
 # in it: the secure element service registers only once the controller's
 # device node is there, which its driver makes.
-load = ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci"]
+# The graphics driver is a module too, and the system loads it before any
+# window is asked for: what the browser's jail binds at /dev/kgsl-3d0 is the
+# node this driver makes, and without it the Vulkan driver finds no device.
+load = ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci", "msm_kgsl"]
 
 # The NFC controller's node, which the phone's own init hands to nfc:nfc
 # with mode 0660 before anything opens it; the secure element service runs

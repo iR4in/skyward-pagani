@@ -808,7 +808,11 @@ mod tests {
         assert_eq!(cfg.display.corner_radius, 154);
         assert!(!cfg.display.low_power, "the panel flashes white entering its low-power mode, so it is not put there");
         assert_eq!(cfg.modules.sources, ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"], "rfkill is one of system_dlkm's own");
-        assert_eq!(cfg.modules.load, ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci"]);
+        assert_eq!(
+            cfg.modules.load,
+            ["oplus_bsp_synaptics_tcm2", "qcom-hv-haptics", "nxp-nci", "msm_kgsl"],
+            "the graphics driver comes up with the rest, so that its node is there for the browser"
+        );
         assert_eq!(
             cfg.owners,
             [Owners { user: "nfc".into(), group: "nfc".into(), mode: 0o660, paths: vec!["/dev/nq-nci".into()] }],
