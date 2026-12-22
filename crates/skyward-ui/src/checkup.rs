@@ -120,6 +120,11 @@ pub fn collect(root: &Path) -> Vec<Check> {
         .unwrap_or(0);
     add("Input events", "触摸事件：点按和滑动送到页面的那条路", inputs > 0, format!("{inputs} event devices"));
 
+    // The modem partition the drivers read their firmware from: the WLAN
+    // chip, the ADSP, and the graphics driver all ask for images there.
+    let firmware = root.join("firmware").exists();
+    add("Firmware mount", "固件来源：WLAN、ADSP、GPU 的镜像都在 modem 分区上", firmware, "/firmware".into());
+
     // The USB functions this recovery serves, and where its files are.
     for (name, folder) in [("USB: adb", "dev/usb-ffs/adb"), ("USB: file transfer", "dev/usb-ffs/mtp")] {
         let endpoints = count(&root.join(folder), "ep");
@@ -129,6 +134,10 @@ pub fn collect(root: &Path) -> Vec<Check> {
         };
         add(name, if name.contains("adb") { "adb 调试、导出日志、抓现场数据" } else { "文件传输：电脑上看到手机存储" }, endpoints > 0, said);
     }
+    let udcs = fs::read_dir(root.join("sys/class/udc"))
+        .map(|dirs| dirs.flatten().count())
+        .unwrap_or(0);
+    add("USB controller (UDC)", "USB 枚举：adb 和文件传输都要绑到它上面", udcs > 0, format!("{udcs} controllers"));
     let storage = fs::read_dir(root.join("sdcard")).ok().map(|entries| entries.flatten().count());
     add("Internal storage", "文件管理、备份与恢复、设置备份、浏览器运行时", storage.is_some(), match &storage {
         Some(entries) => format!("/sdcard {entries} entries"),
@@ -252,6 +261,8 @@ mod tests {
         for device in ["dev/kgsl-3d0", "dev/dma_heap/system", "dev/input/event0", "dev/input/event1"] {
             put(root, device, "");
         }
+        fs::create_dir_all(root.join("firmware/image")).unwrap();
+        fs::create_dir_all(root.join("sys/class/udc/a600000.dwc3")).unwrap();
         fs::create_dir_all(root.join("sys/class/net/wlan0")).unwrap();
         fs::create_dir_all(root.join("mnt/vendor/persist")).unwrap();
         fs::create_dir_all(root.join("sys/fs/selinux")).unwrap();
@@ -269,7 +280,7 @@ mod tests {
         let failed: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
         assert!(checks.iter().all(|c| !c.affects.is_empty()), "every check says what it breaks");
-        assert_eq!(checks.len(), 28, "every part the recovery reads is checked once");
+        assert_eq!(checks.len(), 30, "every part the recovery reads is checked once");
         let detail = |name: &str| checks.iter().find(|c| c.name == name).map(|c| c.detail.clone());
         assert_eq!(detail("Panel backlight").as_deref(), Some("max 4094, at 1626"));
         assert_eq!(detail("Panel").as_deref(), Some("qcom,mdss_dsi_panel_AA594_P_7_A0020_dsc_cmd"));
