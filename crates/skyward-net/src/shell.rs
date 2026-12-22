@@ -52,7 +52,11 @@ impl Session {
             .current_dir(Path::new("/"))
             .env("TERM", "dumb")
             .env("HOME", "/")
-            .env("PS1", "\\h:\\w # ")
+            // The prompt names the phone and the folder, as the terminal
+            // page's shell names them: the shell's own `\h` is not one it
+            // reads.
+            .env("HOSTNAME", "skyward")
+            .env("PS1", "${HOSTNAME}:${PWD:-?} # ")
             // The socket init made for the recovery service means nothing to
             // what the shell runs.
             .env_remove("ANDROID_SOCKET_recovery")
