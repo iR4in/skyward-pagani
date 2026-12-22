@@ -36,9 +36,10 @@ root 模块页的停用/移除/安装、内置浏览器（要 `msm_kgsl` 已加�
 | 屏幕 | 1216 × 2640，560 dpi，6.32 英寸，圆角 154 px |
 | 槽位 | A/B |
 
-## 底包就是这台手机自己的 recovery
+## 底包是 ColorOS 16.0.2.503
 
-一加不发布打包工具能读出 `recovery` 分区的包，所以镜像是用**这台手机读出来的** recovery 分区做的底：
+一加不发布打包工具能读出 `recovery` 分区的包，所以底包是从**这台手机的 `recovery_a`** 读出来的
+整分区镜像 —— 它来自 ColorOS 16.0.2.503：
 
 - `stock/pagani/recovery.img.zst` —— 该分区，`zstd -19`，31 572 248 字节
 - `stock/pagani/recovery.img.sha256` —— `3a4559023b485e2a96844e6385c6eed674b145bc832f55a049a3a2a55096b823`（镜像 104 857 600 字节，是一整个分区）

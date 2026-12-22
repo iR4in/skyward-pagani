@@ -41,10 +41,11 @@ first use, a download; here `/sdcard/Download/Skyward/runtime.xz` is already cac
 | Display | 1216 × 2640, 560 dpi, 6.32″, corner radius 154 px |
 | Slots | A/B |
 
-## Built on this phone's own recovery
+## The base is ColorOS 16.0.2.503
 
-OnePlus publishes no package the packer can read a `recovery` partition out of, so the
-image is built on the recovery partition **read off this very phone**:
+OnePlus publishes no package the packer can read a `recovery` partition out of, so the base
+is the whole partition **read off this phone's `recovery_a`** — it comes from ColorOS
+16.0.2.503:
 
 - `stock/pagani/recovery.img.zst` — that partition, `zstd -19`, 31 572 248 bytes
 - `stock/pagani/recovery.img.sha256` —
