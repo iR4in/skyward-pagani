@@ -117,7 +117,7 @@ Added by this fork:
   on 2121, **with no switch to turn it off**. Anyone on the same network can read, write
   and delete files in internal storage — backups included. Do not leave the phone sitting in
   recovery on a public network; drop the WLAN and nobody can reach it.
-- **Screen mirror** uses a one-run token `?k=<16 hex digits>`, made anew each start; behind
+- **Screen mirror** uses a one-run token `?k=<8 hex digits>`, made anew each start; behind
   that token are the pages, the clicking, the typing and a root shell, so keep the link to
   yourself.
 - **The kept screen lock is in the clear**, in `/metadata/skyward/unlock` (file 0600, folder
