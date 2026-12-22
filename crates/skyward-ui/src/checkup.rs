@@ -163,6 +163,21 @@ pub fn collect(root: &Path) -> Vec<Check> {
     add("SELinux", "装包后修复文件上下文、让系统能开机", selinux, "/sys/fs/selinux".into());
     let modules_dir = root.join("data/adb/modules");
     add("Root modules", "root 模块管理：列出和安装模块（需先解密）", modules_dir.is_dir(), "/data/adb/modules".into());
+    // 解锁 data 要走 binder 上的 gatekeeper，super 里的逻辑分区要经
+    // device-mapper，sparse 镜像要经 loop，系统自带的程序要 system 分区。
+    let binders = ["dev/binder", "dev/hwbinder"].iter().filter(|p| root.join(p).exists()).count();
+    add("Binder devices", "解锁 data、记住的锁屏密码：gatekeeper 走 binder", binders == 2, format!("{binders} of 2 (/dev/binder, /dev/hwbinder)"));
+    add("Device mapper", "super 里的逻辑分区：安装、备份、挂载都要经它", root.join("dev/device-mapper").exists(), "/dev/device-mapper".into());
+    add("Loop devices", "sparse 镜像安装：losetup 要靠它", root.join("dev/loop-control").exists(), "/dev/loop-control".into());
+    add("System mount", "system 分区：系统自带的工具与 OTA 从这里读", root.join("mnt/system").exists(), "/mnt/system".into());
+    let tools: Vec<&str> = ["fsck.f2fs", "e2fsck", "make_f2fs", "mke2fs"]
+        .into_iter()
+        .filter(|t| root.join(format!("system/bin/{t}")).exists() || root.join(format!("mnt/system/system/bin/{t}")).exists())
+        .collect();
+    add("Filesystem tools", "挂载页的检查与格式化：fsck 与 mkfs", tools.len() == 4, match tools.len() {
+        0 => "none of fsck.f2fs, e2fsck, make_f2fs, mke2fs".into(),
+        n => format!("{n} of 4: {}", tools.join(", ")),
+    });
     let metadata = text(&root.join("metadata/skyward/unlock")).is_some();
     add("Saved unlock", "记住的锁屏密码：下次解密 data 不用再输入", metadata, "/metadata/skyward/unlock".into());
     for (name, path) in [("Tool: losetup", "system/bin/losetup"), ("Tool: sh", "system/bin/sh"), ("Tool: logcat", "system/bin/logcat")] {
@@ -261,6 +276,13 @@ mod tests {
         for device in ["dev/kgsl-3d0", "dev/dma_heap/system", "dev/input/event0", "dev/input/event1"] {
             put(root, device, "");
         }
+        for device in ["dev/binder", "dev/hwbinder", "dev/device-mapper", "dev/loop-control"] {
+            put(root, device, "");
+        }
+        fs::create_dir_all(root.join("mnt/system/system/bin")).unwrap();
+        for tool in ["fsck.f2fs", "e2fsck", "make_f2fs", "mke2fs"] {
+            put(root, &format!("mnt/system/system/bin/{tool}"), "");
+        }
         fs::create_dir_all(root.join("firmware/image")).unwrap();
         fs::create_dir_all(root.join("sys/class/udc/a600000.dwc3")).unwrap();
         fs::create_dir_all(root.join("sys/class/net/wlan0")).unwrap();
@@ -280,7 +302,7 @@ mod tests {
         let failed: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
         assert!(checks.iter().all(|c| !c.affects.is_empty()), "every check says what it breaks");
-        assert_eq!(checks.len(), 30, "every part the recovery reads is checked once");
+        assert_eq!(checks.len(), 35, "every part the recovery reads is checked once");
         let detail = |name: &str| checks.iter().find(|c| c.name == name).map(|c| c.detail.clone());
         assert_eq!(detail("Panel backlight").as_deref(), Some("max 4094, at 1626"));
         assert_eq!(detail("Panel").as_deref(), Some("qcom,mdss_dsi_panel_AA594_P_7_A0020_dsc_cmd"));
