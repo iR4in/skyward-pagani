@@ -148,10 +148,10 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        // The shell leads a session of its own: ending it ends what it
-        // started too.
+        // The shell leads a session and a group of its own: signalled as a
+        // group, what it started goes with it.
         unsafe {
-            libc::kill(self.child.id() as libc::pid_t, libc::SIGHUP);
+            libc::kill(-(self.child.id() as libc::pid_t), libc::SIGHUP);
         }
         let _ = self.child.wait();
     }

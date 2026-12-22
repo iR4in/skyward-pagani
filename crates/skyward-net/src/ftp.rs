@@ -105,7 +105,6 @@ fn serve(stream: TcpStream, root: &Path, stop: &AtomicBool) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(300))).ok();
     let mut out = stream.try_clone().context("clone the control connection")?;
     let local = stream.local_addr().context("read the control connection's address")?;
-    let _cwd = PathBuf::new();
     let mut session = Session { cwd_path: PathBuf::new(), data: None, rest: 0, rename: None, root: root.to_path_buf(), local };
     reply(&mut out, "220 Skyward FTP ready")?;
     let reader = BufReader::new(stream.try_clone().context("clone the control connection")?);
@@ -238,7 +237,8 @@ fn handle(verb: &str, arg: &str, s: &mut Session, out: &mut TcpStream) -> Result
             None => {}
         },
         "MKD" | "XMKD" => if let Some(path) = s.resolve(arg, out)? { match fs::create_dir(&path) {
-            Ok(()) => reply(out, &format!("257 \"{}\" created", s.cwd().display()))?,
+            // 257 names the folder just made, as the client asked for it.
+            Ok(()) => reply(out, &format!("257 \"{}\" created", path.strip_prefix(&s.root).unwrap_or(&path).display()))?,
             Err(e) => reply(out, &format!("550 {e}"))?,
         } },
         "RMD" | "XRMD" => if let Some(path) = s.resolve(arg, out)? { match fs::remove_dir(&path) {
@@ -524,7 +524,8 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("new.txt")).unwrap(), b"written over FTP");
 
         assert!(client.cmd("RETR ../../etc/passwd").starts_with("550"), "nothing outside the root");
-        assert!(client.cmd("MKD made").starts_with("257"));
+        let made = client.cmd("MKD made");
+        assert!(made.starts_with("257") && made.contains("made"), "the folder made is named back: {made}");
         assert!(dir.path().join("made").is_dir());
         assert!(client.cmd("QUIT").starts_with("221"));
         server.stop();
