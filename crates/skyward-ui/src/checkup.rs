@@ -146,7 +146,7 @@ pub fn collect(root: &Path) -> Vec<Check> {
     let names: Vec<String> = fs::read_dir(root.join("dev/block/by-name"))
         .map(|entries| entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
-    let needed = ["super", "recovery_a"];
+    let needed = ["super", "recovery_a", "userdata"];
     let missing: Vec<&str> = needed.iter().copied().filter(|n| !names.contains(&n.to_string())).collect();
     add("Partitions", "安装、备份、恢复、清除数据", missing.is_empty() && !names.is_empty(), match (names.len(), missing.is_empty()) {
         (0, _) => "no /dev/block/by-name".into(),
@@ -154,6 +154,8 @@ pub fn collect(root: &Path) -> Vec<Check> {
         (_, false) => format!("missing {}", missing.join(", ")),
     });
 
+    let metadata = root.join("metadata").is_dir();
+    add("Metadata mount", "metadata 分区：保存的解锁、设置备份、双系统的系统表都在这", metadata, "/metadata".into());
     let persist = root.join("mnt/vendor/persist").exists();
     add("Persist mount", "persist 分区：传感器校准与指纹数据，刷机时要挂上", persist, "/mnt/vendor/persist".into());
 
@@ -167,6 +169,7 @@ pub fn collect(root: &Path) -> Vec<Check> {
     // device-mapper，sparse 镜像要经 loop，系统自带的程序要 system 分区。
     let binders = ["dev/binder", "dev/hwbinder"].iter().filter(|p| root.join(p).exists()).count();
     add("Binder devices", "解锁 data、记住的锁屏密码：gatekeeper 走 binder", binders == 2, format!("{binders} of 2 (/dev/binder, /dev/hwbinder)"));
+    add("NFC / secure element", "解锁与保存的密码：安全元件在 NFC 芯片里，服务靠它应答", root.join("dev/nq-nci").exists(), "/dev/nq-nci".into());
     add("Device mapper", "super 里的逻辑分区：安装、备份、挂载都要经它", root.join("dev/device-mapper").exists(), "/dev/device-mapper".into());
     add("Loop devices", "sparse 镜像安装：losetup 要靠它", root.join("dev/loop-control").exists(), "/dev/loop-control".into());
     add("System mount", "system 分区：系统自带的工具与 OTA 从这里读", root.join("mnt/system").exists(), "/mnt/system".into());
@@ -294,7 +297,8 @@ mod tests {
             put(root, &format!("system/bin/{tool}"), "");
         }
         fs::create_dir_all(root.join("sdcard/DCIM")).unwrap();
-        for part in ["super", "recovery_a", "recovery_b"] {
+        put(root, "dev/nq-nci", "");
+        for part in ["super", "recovery_a", "recovery_b", "userdata"] {
             put(root, &format!("dev/block/by-name/{part}"), "");
         }
 
@@ -302,7 +306,7 @@ mod tests {
         let failed: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
         assert!(checks.iter().all(|c| !c.affects.is_empty()), "every check says what it breaks");
-        assert_eq!(checks.len(), 35, "every part the recovery reads is checked once");
+        assert_eq!(checks.len(), 37, "every part the recovery reads is checked once");
         let detail = |name: &str| checks.iter().find(|c| c.name == name).map(|c| c.detail.clone());
         assert_eq!(detail("Panel backlight").as_deref(), Some("max 4094, at 1626"));
         assert_eq!(detail("Panel").as_deref(), Some("qcom,mdss_dsi_panel_AA594_P_7_A0020_dsc_cmd"));
@@ -320,7 +324,7 @@ mod tests {
         let of = |name: &str| checks.iter().find(|c| c.name == name).cloned().expect("a check of that name");
         assert!(!of("Panel backlight").ok && of("Panel backlight").detail.contains("no /sys/class/backlight"));
         assert!(!of("Panel").ok);
-        assert_eq!(of("Partitions").detail, "missing recovery_a");
+        assert_eq!(of("Partitions").detail, "missing recovery_a, userdata");
         assert!(!of("Touchscreen").ok && of("Touchscreen").detail == "no touch device");
         assert_eq!(of("Modules: vendor_dlkm").detail, "missing /vendor_dlkm/lib/modules");
         assert_eq!(of("USB: adb").detail, "missing /dev/usb-ffs/adb");
