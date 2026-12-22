@@ -689,7 +689,7 @@ fn main() -> Result<()> {
     let adding = |app: &mut App, name: &str, security: Security, field: Field, choosing: bool| {
         app.state.adding = Some(Adding { name: name.into(), security, field, choosing });
     };
-    let pages: [PageShot; 245] = [
+    let pages: [PageShot; 246] = [
         ("11-install-light-locked", Screen::Install, false, &|app| {
             app.state.data = Data::Locked { user: 0, keys: Keys::Digits, checking: false };
         }),
@@ -1142,6 +1142,11 @@ fn main() -> Result<()> {
             online(app);
             app.update_checked(Ok(Some(newest())), Have::Part(2_843_210_752));
             app.state.download = Some(DownloadJob { progress: None, rate: 0, waiting: true, outcome: None, stopping: false });
+        }),
+        ("237-advanced-light-underway", Screen::Advanced, false, &|app| {
+            online(app);
+            app.set_file_server(Some(2121));
+            app.set_mirror(Some(8080), Some("7367236a"));
         }),
         ("236-advanced-light-waiting", Screen::Advanced, false, &|app| {
             online(app);

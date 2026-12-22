@@ -2605,10 +2605,13 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
         // Where a computer copies packages and backups to and from, over
         // FTP: the address, once the WLAN has joined a network.
-        Row::new(l.pick(texts::page::FILE_SERVER)).icon(SLATE, Icon::Usb).trail(Trail::Value(&file_server)),
+        // The two rows that name an address have nothing to open, so neither
+        // carries the chevron that says one is there: what they say fits the
+        // room the chevron would take.
+        Row::new(l.pick(texts::page::FILE_SERVER)).icon(SLATE, Icon::Usb).trail(Trail::Text(&file_server)),
         // Where a computer watches and works the pages from its browser,
         // over the network the phone joined: the address it is opened at.
-        Row::new(l.pick(texts::page::MIRROR)).icon(SLATE, Icon::Globe).trail(Trail::Value(&mirror)),
+        Row::new(l.pick(texts::page::MIRROR)).icon(SLATE, Icon::Globe).trail(Trail::Text(&mirror)),
         Row::new(l.pick(texts::page::CHECKUP)).icon(TEAL, Icon::Shield),
     ]);
     let out = hits(&tools.rows, &[

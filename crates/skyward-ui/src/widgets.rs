@@ -1744,7 +1744,13 @@ fn layout(c: &Canvas, t: &Theme, f: &Fonts, r: &Row) -> Layout {
                 title_w.min(word.max(room / 3.0))
             };
             let has = (room - narrowest).max(room / 2.0);
-            let lines = fitted(c, &f.value, s, m.sub_px, has);
+            // A value that does not fit is broken where it must be rather
+            // than cut off when it names a path or a link: an address is
+            // worth reading whole. Anything else keeps to one line.
+            let lines = match c.text_width(&f.value, s, m.sub_px) <= has || !s.contains('/') {
+                true => fitted(c, &f.value, s, m.sub_px, has),
+                false => wrap(c, &f.value, s, m.sub_px, has),
+            };
             let widest = lines.iter().map(|line| c.text_width(&f.value, line, m.sub_px)).fold(0.0, f32::max);
             if widest > has {
                 (lines, has, Some(has))
@@ -3959,6 +3965,17 @@ mod tests {
         let file = layout(&c, &t, &f, &Row::new("Package").trail(Trail::Text(name)));
         assert_eq!((file.title_lines.as_slice(), file.value_lines.len()), (["Package".to_string()].as_slice(), 1));
         assert_eq!(file.value_max, Some(file.value_w), "cut short at its room");
+    }
+
+    #[test]
+    fn an_address_too_long_for_its_place_goes_onto_lines_whole() {
+        let t = Theme::light(1216, 2640, 3.5);
+        let f = crate::font::bundled();
+        let c = Canvas::new(1, 1);
+        let address = "http://192.168.100.210:8080?k=7367236a";
+        let row = layout(&c, &t, &f, &Row::new("文件服务器").trail(Trail::Text(address)));
+        assert!(row.value_lines.len() > 1, "{:?}", row.value_lines);
+        assert_eq!(row.value_lines.concat(), address, "the address reads whole");
     }
 
     #[test]
