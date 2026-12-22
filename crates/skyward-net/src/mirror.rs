@@ -667,14 +667,30 @@ t.addEventListener('input', () => { const v = t.value; t.value = ''; if (v) type
 // is being put together by an input method: taking the focus then breaks the
 // word, and Chinese is typed by putting words together.
 let composing = false;
-document.addEventListener('compositionstart', () => { composing = true; }, true);
-document.addEventListener('compositionend', () => { composing = false; }, true);
+let word = '';
+document.addEventListener('compositionstart', () => { composing = true; word = ''; }, true);
+document.addEventListener('compositionupdate', e => { word = e.data || ''; }, true);
 document.addEventListener('keydown', e => {
   if (composing || e.isComposing) return;
   if (e.metaKey || e.ctrlKey) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   term.focus();
 });
+// The word an input method put together goes to the shell from here, once,
+// wherever on the page it was typed: the boxes of their own take care of
+// theirs, and the terminal's hidden box is not always the one that is given
+// the word.
+document.addEventListener('compositionend', e => {
+  composing = false;
+  const text = e.data || word;
+  word = '';
+  if (!text || e.target === t || e.target === line) return;
+  e.stopPropagation();
+  if (e.target.value) e.target.value = '';
+  raw += text;
+  fetch('/sh/write?k=' + k, {method: 'POST', body: text}).catch(() => {});
+  term.focus();
+}, true);
 // The terminal: xterm.js draws what the shell writes, so colours, the
 // cursor and the full-screen programs are the ones the phone's own
 // terminal draws. Every key goes in as it is pressed, and what the shell
