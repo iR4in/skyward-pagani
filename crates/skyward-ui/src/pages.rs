@@ -67,6 +67,19 @@ pub struct Band {
 }
 
 pub fn render(screen: Screen, cx: &Ctx) -> Frame {
+    // A page that fills the room it was given to the last row was cut by
+    // it: it is drawn again with twice the room, while there is room to
+    // give. Every other page is drawn once.
+    let mut screens = ROOM;
+    let mut frame = drawn_in(screen, cx, screens);
+    while frame.canvas.h >= cx.t.m.h.saturating_mul(screens) && screens < MOST_ROOM {
+        screens = (screens * 2).min(MOST_ROOM);
+        frame = drawn_in(screen, cx, screens);
+    }
+    frame
+}
+
+fn drawn(screen: Screen, cx: &Ctx) -> Frame {
     match screen {
         Screen::Decrypt => decrypt(cx),
         Screen::Home => home(cx),
@@ -199,7 +212,29 @@ fn page(cx: &Ctx) -> Canvas {
 
 /// A canvas tall enough for a scrolling page; [`fit`] trims it to the content.
 fn long_page(cx: &Ctx) -> Canvas {
-    sheet(cx, cx.t.m.h * 3, cx.t.pal.bg)
+    sheet(cx, cx.t.m.h * SCREENS.with(|screens| screens.get()), cx.t.pal.bg)
+}
+
+/// How many screens tall a scrolling page is given at first. A page whose
+/// content outgrows it is drawn again with more room: [`render`] sees the
+/// cut and raises this for the second drawing.
+const ROOM: u32 = 3;
+
+/// The most screens a page is ever given: a listing of a phone's files and
+/// a page of its parts both fit well inside it.
+const MOST_ROOM: u32 = 12;
+
+thread_local! {
+    static SCREENS: std::cell::Cell<u32> = const { std::cell::Cell::new(ROOM) };
+}
+
+/// Draw the page in a room of `screens` screens, and put the room back as
+/// it was once it is drawn, so that the page next drawn starts from three.
+fn drawn_in(screen: Screen, cx: &Ctx, screens: u32) -> Frame {
+    let before = SCREENS.with(|room| room.replace(screens));
+    let frame = drawn(screen, cx);
+    SCREENS.with(|room| room.set(before));
+    frame
 }
 
 /// How tall a long page whose content ends at `bottom` is: to the bottom
