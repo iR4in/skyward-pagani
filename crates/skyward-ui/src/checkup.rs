@@ -154,8 +154,9 @@ pub fn collect(root: &Path) -> Vec<Check> {
         (_, false) => format!("missing {}", missing.join(", ")),
     });
 
-    let metadata = root.join("metadata").is_dir();
-    add("Metadata mount", "metadata 分区：保存的解锁、设置备份、双系统的系统表都在这", metadata, "/metadata".into());
+    // 这个分区不在启动时挂上，是用到的时候才挂：问的是它有没有。
+    let metadata = root.join("dev/block/by-name/metadata").exists();
+    add("Metadata partition", "保存的解锁、设置备份、双系统的系统表都在 metadata 分区", metadata, "/dev/block/by-name/metadata".into());
     let persist = root.join("mnt/vendor/persist").exists();
     add("Persist mount", "persist 分区：传感器校准与指纹数据，刷机时要挂上", persist, "/mnt/vendor/persist".into());
 
@@ -167,8 +168,9 @@ pub fn collect(root: &Path) -> Vec<Check> {
     add("Root modules", "root 模块管理：列出和安装模块（需先解密）", modules_dir.is_dir(), "/data/adb/modules".into());
     // 解锁 data 要走 binder 上的 gatekeeper，super 里的逻辑分区要经
     // device-mapper，sparse 镜像要经 loop，系统自带的程序要 system 分区。
-    let binders = ["dev/binder", "dev/hwbinder"].iter().filter(|p| root.join(p).exists()).count();
-    add("Binder devices", "解锁 data、记住的锁屏密码：gatekeeper 走 binder", binders == 2, format!("{binders} of 2 (/dev/binder, /dev/hwbinder)"));
+    let normal = root.join("dev/binder").exists();
+    let hardware = root.join("dev/hwbinder").exists() || root.join("dev/binderfs/hwbinder").exists();
+    add("Binder devices", "解锁 data、记住的锁屏密码：gatekeeper 走 binder", normal && hardware, format!("binder {}, hwbinder {}", if normal { "ok" } else { "missing" }, if hardware { "ok" } else { "missing" }));
     add("NFC / secure element", "解锁与保存的密码：安全元件在 NFC 芯片里，服务靠它应答", root.join("dev/nq-nci").exists(), "/dev/nq-nci".into());
     add("Device mapper", "super 里的逻辑分区：安装、备份、挂载都要经它", root.join("dev/device-mapper").exists(), "/dev/device-mapper".into());
     add("Loop devices", "sparse 镜像安装：losetup 要靠它", root.join("dev/loop-control").exists(), "/dev/loop-control".into());
@@ -298,6 +300,7 @@ mod tests {
         }
         fs::create_dir_all(root.join("sdcard/DCIM")).unwrap();
         put(root, "dev/nq-nci", "");
+        put(root, "dev/block/by-name/metadata", "");
         for part in ["super", "recovery_a", "recovery_b", "userdata"] {
             put(root, &format!("dev/block/by-name/{part}"), "");
         }
