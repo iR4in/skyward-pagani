@@ -554,7 +554,9 @@ body{margin:0;height:100vh;padding:16px;display:flex;align-items:stretch;justify
 #bar button{margin-left:auto;font:11.5px system-ui;padding:4px 11px;border-radius:8px}
 #state{margin-left:10px;color:#4fd67a}
 #state.bad{color:#ff9090}
-#term{flex:1;min-height:0;padding:6px 4px 6px 8px;background:#0d1013;overflow:hidden}
+/* A short window must not squeeze the terminal out of sight: it keeps the
+   room of a few lines even where the panel is cut short. */
+#term{flex:1;min-height:200px;padding:6px 4px 6px 8px;background:#0d1013;overflow:hidden}
 #term .xterm{height:100%}
 input{font:inherit;color:#e7e9ee;background:#12151a;border:1px solid #2d323b;border-radius:11px;padding:10px 13px;
  min-width:0;outline:none;transition:border-color .15s,box-shadow .15s}
