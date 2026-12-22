@@ -663,7 +663,18 @@ t.addEventListener('keydown', e => {
   else if (e.key === 'Backspace' && t.value === '') { e.preventDefault(); type('\b'); }
 });
 t.addEventListener('input', () => { const v = t.value; t.value = ''; if (v) type(v); });
-document.addEventListener('keydown', e => { if (e.target !== t && e.target !== line && !e.metaKey && !e.ctrlKey) term.focus(); });
+// Keys typed anywhere on the page go to the terminal, but not while a word
+// is being put together by an input method: taking the focus then breaks the
+// word, and Chinese is typed by putting words together.
+let composing = false;
+document.addEventListener('compositionstart', () => { composing = true; }, true);
+document.addEventListener('compositionend', () => { composing = false; }, true);
+document.addEventListener('keydown', e => {
+  if (composing || e.isComposing) return;
+  if (e.metaKey || e.ctrlKey) return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  term.focus();
+});
 // The terminal: xterm.js draws what the shell writes, so colours, the
 // cursor and the full-screen programs are the ones the phone's own
 // terminal draws. Every key goes in as it is pressed, and what the shell
