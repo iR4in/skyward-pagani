@@ -494,21 +494,33 @@ const t = document.getElementById('type');
 let misses = 0;
 // One picture is asked for after the one before it has come, so the phone
 // is only ever drawing for a browser that is looking at it.
-function look() {
-  const next = new Image();
-  next.onload = () => {
-    f.src = next.src; misses = 0;
+// A picture is waited for two seconds at most: a phone that left the
+// recovery leaves the connection hanging, and an Image keeps trying for a
+// minute before it says so. Two misses in a row read as gone, so leaving is
+// seen within a few seconds.
+const PATIENCE = 2000;
+async function look() {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), PATIENCE);
+  try {
+    const answer = await fetch('/frame.png?k=' + k + '&t=' + Date.now(), {signal: ctl.signal, cache: 'no-store'});
+    if (!answer.ok) throw new Error(answer.status);
+    const url = URL.createObjectURL(await answer.blob());
+    const before = f.src;
+    f.src = url;
+    if (before.startsWith('blob:')) URL.revokeObjectURL(before);
+    misses = 0;
     document.body.classList.remove('gone'); s.className = ''; s.textContent = '';
     setTimeout(look, 20);
-  };
-  next.onerror = () => {
-    if (++misses === 3) {
+  } catch (e) {
+    if (++misses === 2) {
       document.body.classList.add('gone'); s.className = 'bad';
       s.textContent = 'the phone left the recovery \u2014 go back in and open this page again';
     }
-    setTimeout(look, 600);
-  };
-  next.src = '/frame.png?k=' + k + '&t=' + Date.now();
+    setTimeout(look, 400);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 function point(e) {
   const r = f.getBoundingClientRect();
