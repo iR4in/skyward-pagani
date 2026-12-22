@@ -67,14 +67,17 @@ pub enum Input {
     Type(String),
 }
 
-/// A token for one run: eight small letters, taken from the kernel's random
-/// source, to be typed into a browser by hand.
+/// A token for one run: sixteen hexadecimal digits taken from the kernel's
+/// random source, copied into a browser with the rest of the link. What
+/// stands behind it is the pages, the typing and the shell, so a token
+/// short enough to guess over a network is no token: the link is copied,
+/// not typed, and sixteen digits cost nothing.
 pub fn token() -> String {
-    let mut bytes = [0u8; 4];
+    let mut bytes = [0u8; 8];
     if File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
         // A phone whose random source is not there falls back on the clock,
         // which is another run's by the time it is asked again.
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() ^ d.as_secs() as u32).unwrap_or(0);
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() as u64 ^ d.as_secs()).unwrap_or(0);
         bytes = nanos.to_le_bytes();
     }
     hex::encode(bytes)
@@ -822,9 +825,9 @@ mod tests {
     }
 
     #[test]
-    fn a_token_is_eight_letters_of_a_run() {
+    fn a_token_is_sixteen_letters_of_a_run() {
         let (one, other) = (token(), token());
-        assert_eq!(one.len(), 8, "{one}");
+        assert_eq!(one.len(), 16, "{one}");
         assert!(one.chars().all(|c| c.is_ascii_hexdigit()), "{one}");
         assert_ne!(one, other);
     }
